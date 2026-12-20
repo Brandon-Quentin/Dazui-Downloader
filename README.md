@@ -1,19 +1,32 @@
 <div align="center">
   <img src="logo.png" width="94" height="94" alt="大嘴下载器标志">
   <h1>大嘴下载器</h1>
-  <p><strong>遥遥领先</strong>　·　Windows 视频下载与归档工具　·　v1.1.0</p>
-  <p>粘贴一批链接，逐项控制下载。再次粘贴同一链接时，自动将已有文件归到当天。</p>
+  <p><strong>遥遥领先</strong>　·　Windows 视频下载与归档工具　·　v1.2.0</p>
+  <p>粘贴链接，勾选任务，按日期归档。再次粘贴同一链接时，自动将已有文件归到当天。</p>
   <p>
     <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Setup.exe"><strong>获取 Setup 安装程序</strong></a>
+    &nbsp; · &nbsp; <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-win-x64.zip">便携版 ZIP</a>
     &nbsp; · &nbsp; <a href="#quickstart">快速开始</a>
     &nbsp; · &nbsp; <a href="#sites">适用网站</a>
     &nbsp; · &nbsp; <a href="#build">从源码构建</a>
   </p>
 </div>
 
-![大嘴下载器主界面，显示样片队列、分片进度、单项暂停和继续](main.png)
+![大嘴下载器主界面，显示样片队列、分片进度、状态侧栏、搜索、单项暂停和继续](main.png)
 
 <p align="center"><sub>界面演示使用虚构样片与示例域名。图中速度、进度和剩余时间均为模拟数据。</sub></p>
+
+## v1.2.0 新界面
+
+左侧按下载状态筛选，右侧直接管理任务。底部速度图每秒采样一次，显示本轮下载最近 60 秒的变化，纵轴随峰值调整。
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 找到某天的任务 | 按 **Ctrl + F**，输入八位日期，例如 `20260506`。也能按标题、域名或网址搜索 |
+| 只处理几条链接 | 勾选任务，点击「开始」「暂停」或「复制链接」。表头复选框可全选当前结果。切换分类或修改搜索词会取消勾选 |
+| 操作搜索结果 | 搜索时未勾选任务，工具栏只处理当前分类中的匹配项。「开始」也会继续暂停项、重试失败项 |
+| 返回全部任务 | 按 **Esc** 取消勾选，再按一次清空搜索。点击左侧「全部任务」查看所有状态 |
+| 恢复误移除的任务 | 点击底栏「撤销」，或在输入框外按 **Ctrl + Z**。仅可恢复本次打开期间最后一批移除的任务，已重新加入的链接会跳过 |
 
 <a id="quickstart"></a>
 ## 快速开始
@@ -58,7 +71,7 @@
 
 网站可能改版，部分链接还受登录状态、地区或权限限制。YouTube 的完整解析可能需要额外的 JavaScript 运行环境，可按上游说明准备 Deno 并将 `deno.exe` 放在 `工具` 目录。此版本没有内置账号登录、Cookie 导入或 DRM 解密功能。
 
-## v1.1.0 更新
+## 下载与文件校验
 
 | 功能 | 处理方式 |
 | --- | --- |

@@ -29,8 +29,16 @@ namespace Qingzhou {
         }
         public string Url => Data.Url;
         public string Name => string.IsNullOrEmpty(Data.Title) ? Uri.UnescapeDataString(Url.Replace("https://","").Replace("http://","")) : Data.Title;
-        public string Sub => State=="失败" ? Program.Reason(Data.Error) : new Uri(Url).Host;
+        public string Sub => State=="失败" ? Program.Reason(Data.Error) :
+            new Uri(Url).Host+(DateTime.TryParseExact(Data.AddedDay,"yyyyMMdd",System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,out var day)?"   ·   "+day.ToString("MM月dd日"):"");
         public string State => Data.State;
+        bool marked;
+        public bool Marked {
+            get=>marked;
+            set{ if(marked==value)return;marked=value;PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(Marked))); }
+        }
+        public string Tint => Done?"#DFF5ED":Tab==4?"#FDE9E5":Tab==5?"#FFF1D8":Tab==2?"#E8F9CF":"#EFF2F0";
         public bool Removable => Tab!=2;
         public bool ActionEnabled => State!="暂停中";
         public bool CanStart => State=="待下载" || State=="已暂停" || State=="失败";
@@ -50,7 +58,7 @@ namespace Qingzhou {
         public GridLength Fill => new GridLength(Math.Max(value,0),GridUnitType.Star);
         public GridLength Rest => new GridLength(100-Math.Max(value,0),GridUnitType.Star);
         public string Percent => value<0?"—":value.ToString("0.#")+"%";
-        public string Ink => Done?"#1A7C5E":Tab==4?"#BF4340":Tab==5?"#9A6719":Tab==2?"#47790F":"#728077";
+        public string Ink => Done?"#1A7C5E":Tab==4?"#BF4340":Tab==5?"#9A6719":Tab==2?"#406B13":"#51635B";
         public string Bar => Done?"#53AD93":Tab==4?"#D66C68":Tab==5?"#D7A454":Tab==2?"#84BE2B":"#94A89A";
         public string Icon => Done?"\uE838":Tab==4?"\uE72C":CanStart?"\uE768":"\uE769";
         public string ActionText => Done?"定位":Tab==4?"重试":Tab==5?"继续":CanStart?"开始":"暂停";
@@ -192,17 +200,12 @@ namespace Qingzhou {
             win.Height=Math.Min(win.Height,area.Height);
             win.Width=Math.Min(win.Width,area.Width);
             view=System.Windows.Data.CollectionViewSource.GetDefaultView(rows);
-            view.Filter=x=>tab==0 || ((Row)x).Tab==tab;
+            view.Filter=x=>Visible((Row)x);
             List.ItemsSource=view;
-            List.SizeChanged+=(s,e)=>{
-                bool compact=e.NewSize.Width<1050;
-                List.Tag=compact?"Compact":"Wide";
-                Btn("Retry").Content=compact?null:"重试失败";
-                Btn("Clear").Content=compact?null:"清除已完成";
-                foreach(var b in tabs ?? Array.Empty<RadioButton>())b.Margin=new Thickness(0,0,compact?15:23,0);
-            };
             tabs=new[]{"All","Waiting","Running","Done","Error","Paused"}.Select(Get<RadioButton>).ToArray();
+            SetupWorkspace();
             foreach(var b in tabs) b.Checked+=(s,e)=>{
+                MarkVisible(false);
                 tab=Array.IndexOf(tabs,s);
                 Update();
                 if(List.Items.Count>0)List.ScrollIntoView(List.Items[0]);
@@ -260,13 +263,10 @@ namespace Qingzhou {
                 Enqueue(rows.Where(x=>x.State=="待下载" || x.State=="已暂停"));
             });
             Click("PauseAll",PauseAll);
-            Click("Clear",()=>{
-                int count=0;
-                for(int i=rows.Count-1;i>=0;i--)if(rows[i].Done){rows.RemoveAt(i);count++;}
-                SaveQueue();Update();Tell("已清除 "+count+" 条记录，视频文件和去重记录已保留");
-            });
+            Click("Clear",()=>RemoveRows(r=>r.Done));
             Click("Retry",()=>Enqueue(rows.Where(x=>x.Tab==4)));
             List.AddHandler(ButtonBase.ClickEvent,new RoutedEventHandler((s,e)=>{
+                if(e.OriginalSource is CheckBox check && check.Name=="Choose"){UpdateSelection();return;}
                 if(!(e.OriginalSource is Button b) || !(b.DataContext is Row item)) return;
                 if(b.Name=="Act") Act(item);
                 else if(b.Name=="More") ShowMenu(item,b);
@@ -301,6 +301,7 @@ namespace Qingzhou {
                     measuring|=!r.Meter.Processing && r.Meter.Total>0;
                     r.RefreshSpeed();
                 }
+                Plot(rate);
                 if(scheduler.Tick(rate,retries,measuring))Pump();else UpdateSpeed();
             };
             refresh.Tick+=(s,e)=>UpdatePath();
@@ -308,26 +309,156 @@ namespace Qingzhou {
             UpdatePath(); Update();
             Tell(rows.Count==0?"就绪":"已恢复 "+rows.Count+" 个任务");
         }
-        void UpdateSpeed() {
-            if(!Busy){
-                Label("TotalRate").Text=config.Turbo?$"{(scheduler.Auto?"自适应":"高速模式")}   {config.Workers()} 任务 × {config.Threads()} 分片":"标准模式";
-                return;
+        string query="";
+        readonly List<KeyValuePair<int,Row>> removed=new List<KeyValuePair<int,Row>>();
+        readonly Queue<double> speeds=new Queue<double>();
+
+        bool Matches(Row row) => query.Length==0 ||
+            row.Name.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0 ||
+            row.Url.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0 || (row.Data.AddedDay??"").Contains(query);
+        bool Visible(Row row) => (tab==0 || row.Tab==tab) && Matches(row);
+        IEnumerable<Row> Chosen() => rows.Where(r=>r.Marked && Visible(r));
+        IEnumerable<Row> ActionTargets() {
+            var chosen=Chosen().ToArray();
+            return chosen.Length==0 && query.Length>0?rows.Where(Visible):chosen;
+        }
+        void MarkVisible(bool check) {
+            foreach(var r in rows)r.Marked=check && Visible(r);
+            UpdateSelection();
+        }
+        void UpdateSelection() {
+            int n=Chosen().Count();
+            var targets=ActionTargets().ToList();
+            bool filtering=query.Length>0 && n==0;
+            var all=Check("MarkAll");
+            all.IsEnabled=!view.IsEmpty;
+            all.IsChecked=n==0?false:n==List.Items.Count?true:(bool?)null;
+            Show("BulkTools",n>0 || filtering);Show("NormalTools",n==0 && !filtering);
+            Label("SelectedCount").Text=(filtering?"匹配 ":"已选 ")+targets.Count+" 项";
+            Btn("Unmark").Content=filtering?"清空搜索":"取消选择";
+            Btn("Unmark").ToolTip=Btn("Unmark").Content+"  Esc";
+            Btn("CopyChosen").IsEnabled=targets.Count>0;
+            Btn("StartChosen").IsEnabled=!pausingAll && targets.Any(r=>r.CanStart);
+            Btn("PauseChosen").IsEnabled=!pausingAll && targets.Any(r=>r.State=="下载中" || r.State=="排队中");
+        }
+        void SetupWorkspace() {
+            Label("VersionLabel").Text="v"+Release.Version;
+            Get<Grid>("Root").SizeChanged+=(s,e)=>{
+                bool narrow=e.NewSize.Width<1060;
+                ((ColumnDefinition)win.FindName("RailWidth")).Width=new GridLength(narrow?186:210);
+                Get<Grid>("Workspace").Margin=new Thickness(narrow?15:24,0,narrow?15:24,0);
+            };
+            List.SizeChanged+=(s,e)=>List.Tag=e.NewSize.Width<780?"Compact":"Wide";
+            var search=Box("Search");
+            search.TextChanged+=(s,e)=>{
+                query=search.Text.Trim();
+                Show("SearchHint",search.Text.Length==0);
+                Show("SearchKey",search.Text.Length==0);
+                Show("ResetSearch",search.Text.Length!=0);
+                MarkVisible(false);
+                Update();
+                if(!view.IsEmpty)List.ScrollIntoView(List.Items[0]);
+            };
+            Click("ResetSearch",()=>{search.Clear();search.Focus();});
+            Check("MarkAll").Click+=(s,e)=>MarkVisible(rows.Any(r=>Visible(r) && !r.Marked));
+            Click("Unmark",()=>{if(Chosen().Any())MarkVisible(false);else search.Clear();});
+            Click("StartChosen",()=>{
+                var targets=ActionTargets().Where(r=>r.CanStart).ToArray();
+                if(targets.Length==0 || pausingAll || closing)return;
+                MarkVisible(false);
+                Enqueue(targets,true);
+            });
+            Click("PauseChosen",()=>{
+                var targets=ActionTargets().Where(r=>r.State=="下载中" || r.State=="排队中").ToArray();
+                if(targets.Length==0 || pausingAll)return;
+                MarkVisible(false);
+                foreach(var r in targets){
+                    if(pending.Remove(r))r.Set("已暂停");
+                    else if(active.TryGetValue(r,out var source)){
+                        r.Set("暂停中");source.Cancel();
+                    }
+                }
+                SaveQueue();Update();Tell("已请求暂停 "+targets.Length+" 项");
+            });
+            Click("CopyChosen",()=>{
+                var urls=ActionTargets().Select(r=>r.Url).ToArray();
+                if(urls.Length==0)return;
+                try{
+                    Clipboard.SetText(string.Join(Environment.NewLine,urls));
+                    lastClipboard=GetClipboardSequenceNumber();
+                    Tell("已复制 "+urls.Length+" 条链接");
+                }catch{Warn("暂时无法写入剪贴板");}
+            });
+            Click("Undo",UndoRemoval);
+        }
+        // Only queue entries are removed. Keep one batch in memory, never restore a duplicate.
+        void RemoveRows(Func<Row,bool> match) {
+            var batch=rows.Select((r,i)=>new KeyValuePair<int,Row>(i,r))
+                .Where(x=>x.Value.Removable && match(x.Value)).ToList();
+            if(batch.Count==0)return;
+            removed.Clear();removed.AddRange(batch);
+            for(int i=batch.Count-1;i>=0;i--){
+                var pair=batch[i];
+                pending.Remove(pair.Value);pair.Value.Marked=false;
+                if(pair.Value.State=="排队中")pair.Value.Set("已暂停");
+                rows.RemoveAt(pair.Key);
             }
-            double rate=rows.Where(x=>x.Tab==2).Sum(x=>x.BytesPerSecond);
-            Label("TotalRate").Text=(scheduler.Auto?$"自适应 {scheduler.Slots} × {scheduler.Threads}    ":"")+"总速度  "+Transfer.Format(rate);
+            SaveQueue();Update();Show("Undo",true);
+            Btn("Undo").ToolTip="恢复上次移除的 "+batch.Count+" 项  Ctrl+Z";
+            Tell("已从列表移除 "+batch.Count+" 项，保留文件和下载历史");
+        }
+        void UndoRemoval() {
+            if(removed.Count==0)return;
+            var keys=new HashSet<string>(rows.Select(r=>History.Key(r.Url)),StringComparer.Ordinal);
+            int count=0;
+            foreach(var pair in removed)if(keys.Add(History.Key(pair.Value.Url))){
+                rows.Insert(Math.Min(pair.Key,rows.Count),pair.Value);count++;
+            }
+            int duplicates=removed.Count-count;
+            removed.Clear();Show("Undo",false);
+            if(count>0){SaveQueue();Update();}
+            Tell("已恢复 "+count+" 项"+(duplicates>0?"，跳过已在队列的 "+duplicates+" 项":""));
+        }
+        void Plot(double rate) {
+            if(speeds.Count==60)speeds.Dequeue();
+            speeds.Enqueue(rate);
+            double peak=Math.Max(1,speeds.Max());
+            var points=new PointCollection();
+            int i=60-speeds.Count;
+            if(i>0){points.Add(new Point(0,43));points.Add(new Point((i-1)*150.0/59,43));}
+            foreach(double v in speeds)points.Add(new Point(i++*150.0/59,43-v*40/peak));
+            points.Freeze();
+            Get<System.Windows.Shapes.Polyline>("RatePlot").Points=points;
+            var area=new PointCollection(points){new Point(150,44),new Point(0,44)};
+            area.Freeze();Get<System.Windows.Shapes.Polygon>("AreaPlot").Points=area;
+        }
+        void UpdateSpeed() {
+            double rate=active.Keys.Sum(r=>r.BytesPerSecond);
+            Label("TotalRate").Text=Transfer.Format(rate);
+            Label("Mode").Text=config.Turbo?$"{(scheduler.Auto?"自适应":"固定")}  {scheduler.Slots}任务 × {scheduler.Threads}分片":"标准模式";
+            if(!Busy && speeds.Count==0)Plot(0);
         }
         void Update() {
             view.Refresh();
             int[] n=new int[tabs.Length];
-            foreach(var r in rows) {n[r.Tab]++;n[0]++;}
+            foreach(var r in rows) {
+                if(r.Marked && !Visible(r))r.Marked=false;
+                if(Matches(r)){n[r.Tab]++;n[0]++;}
+            }
+            Label("Heading").Text=tabs[tab].Content.ToString();
+            Label("ResultCount").Text=n[tab].ToString();
+            UpdateSelection();
             for(int i=0;i<tabs.Length;i++) tabs[i].DataContext=n[i].ToString();
             Show("Empty",n[tab]==0);
-            Label("EmptyLine").Text=new[]{"还没有下载任务","暂无待下载任务","暂无进行中的任务","还没有完成的任务","没有下载失败的任务","暂无暂停的任务"}[tab];
-            Show("EmptyHelp",tab==0);
+            Label("EmptyLine").Text=query.Length>0?"当前分类没有匹配的任务":new[]{"还没有下载任务","暂无待下载任务","暂无进行中的任务","还没有完成的任务","没有下载失败的任务","暂无暂停的任务"}[tab];
+            Show("EmptyHelp",tab==0 && query.Length==0);
             UpdateSpeed();
-            Btn("Clear").IsEnabled=n[3]>0;
-            Btn("Retry").IsEnabled=n[4]>0 && !pausingAll;
-            foreach(var id in new[]{"Settings","ChangeDir"})Btn(id).IsEnabled=!Busy;
+            Btn("Clear").IsEnabled=rows.Any(r=>r.Done);
+            Btn("Retry").IsEnabled=rows.Any(r=>r.Tab==4) && !pausingAll;
+            foreach(var id in new[]{"Settings","ChangeDir"}){
+                Btn(id).IsEnabled=!Busy;
+                Btn(id).ToolTip=Busy?"请先暂停下载再修改设置":id=="Settings"?"下载设置":"更改保存位置";
+            }
             Btn("Start").IsEnabled=!pausingAll;
             Btn("PauseAll").IsEnabled=Busy && !pausingAll;
             if(detail!=null && Modal)UpdateDetail(detail);
@@ -349,7 +480,25 @@ namespace Qingzhou {
         }
         void Keys(object sender,KeyEventArgs e) {
             if(Modal) { if(e.Key==Key.Escape) {CloseModal();e.Handled=true;}return; }
-            if(Keyboard.Modifiers!=ModifierKeys.Control) return;
+            var search=Box("Search");
+            if(e.Key==Key.Escape){
+                if(Chosen().Any())MarkVisible(false);
+                else if(search.Text.Length>0)search.Clear();
+                else return;
+                e.Handled=true;return;
+            }
+            if(e.Key==Key.Enter && Input.IsKeyboardFocusWithin && Keyboard.Modifiers==ModifierKeys.None){
+                if(!string.IsNullOrWhiteSpace(Input.Text))AddTyped();
+                e.Handled=true;return;
+            }
+            if(Keyboard.Modifiers!=ModifierKeys.Control)return;
+            if(e.Key==Key.F){search.Focus();search.SelectAll();e.Handled=true;return;}
+            if(search.IsKeyboardFocusWithin && e.Key!=Key.O)return;
+            if(!Input.IsKeyboardFocusWithin){
+                if(e.Key==Key.A){MarkVisible(true);e.Handled=true;return;}
+                if(e.Key==Key.Z && removed.Count>0){UndoRemoval();e.Handled=true;return;}
+                if(e.Key==Key.C && Chosen().Any()){Btn("CopyChosen").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));e.Handled=true;return;}
+            }
             if(e.Key==Key.V && !Input.IsKeyboardFocusWithin) Paste(false);
             else if(e.Key==Key.O) Import();
             else if(e.Key==Key.Enter) AddTyped();
@@ -425,7 +574,7 @@ namespace Qingzhou {
                 return false;
             }
             if(count+moved+present>0) {
-                if(!silent && tab>1)tabs[0].IsChecked=true;
+                if(!silent){Box("Search").Clear();if(tab!=0)tabs[0].IsChecked=true;}
                 Update();SaveQueue();
             }
             var notes=new List<string>();
@@ -476,10 +625,7 @@ namespace Qingzhou {
                 else OpenFolder(r.Data.Folder!=null?Files.Absolute(r.Data.Folder):config.Destination(r.Data.AddedDay));
             });
             menu.Items.Add(new Separator());
-            Option("从列表移除","\uE711",()=>{
-                if(!r.Removable)return;
-                pending.Remove(r);rows.Remove(r);SaveQueue();Update();Tell("已移除任务，保留本地文件和下载历史");
-            },r.Removable);
+            Option("从列表移除","\uE711",()=>RemoveRows(item=>item==r),r.Removable);
             menu.IsOpen=true;
         }
 
@@ -505,7 +651,7 @@ namespace Qingzhou {
                 r.Set("下载中");
                 RunOne(r,source);
             }
-            if(Busy)meter.Start();else meter.Stop();
+            if(Busy)meter.Start();else {meter.Stop();speeds.Clear();}
             SaveQueue();Update();
             if(Busy)Tell(pausingAll?"正在暂停全部任务…":$"下载中 {active.Count}    排队中 {pending.Count}    完成 {done}    失败 {failed}");
         }
@@ -535,8 +681,11 @@ namespace Qingzhou {
                 string dest=r.Data.Folder==null?config.Destination(r.Data.AddedDay):Files.Absolute(r.Data.Folder);
                 r.Data.Folder=Files.Portable(dest);
                 Action<string,double,string> progress=(title,p,info)=>win.Dispatcher.BeginInvoke(new Action(()=>{
-                    if(!token.IsCancellationRequested && active.TryGetValue(r,out var current) && current==source)
+                    if(!token.IsCancellationRequested && active.TryGetValue(r,out var current) && current==source){
+                        bool renamed=query.Length>0 && !string.IsNullOrWhiteSpace(title) && title!=r.Data.Title;
                         r.Progress(p<=0 && r.Data.LastPercent>0?r.Data.LastPercent:p,info,title);
+                        if(renamed)Update();
+                    }
                 }));
                 var result=await Task.Run(()=>Engine.Run(config,r.Url,dest,r.Data.WorkTag,token,progress,r.Meter,r.Data.RetryUnverified));
                 if(result.Title!=null)r.Data.Title=result.Title;
