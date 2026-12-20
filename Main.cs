@@ -1,0 +1,642 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace Qingzhou {
+    internal class Row : INotifyPropertyChanged {
+        public readonly Job Data;
+        public Row(Job item) {
+            Data=item;
+            value=Done?100:item.LastPercent;
+        }
+        public string Url => Data.Url;
+        public string Name => string.IsNullOrEmpty(Data.Title) ? Uri.UnescapeDataString(Url.Replace("https://","").Replace("http://","")) : Data.Title;
+        public string Sub => State=="失败" ? Program.Reason(Data.Error) : new Uri(Url).Host;
+        public string State => Data.State;
+        public bool Removable => Tab!=2;
+        public bool ActionEnabled => State!="暂停中";
+        public bool CanStart => State=="待下载" || State=="已暂停" || State=="失败";
+        public bool Done => State=="已完成" || State=="已跳过";
+        public int Tab => Done?3:State=="失败"?4:State=="已暂停"?5:State=="下载中" || State=="暂停中"?2:1;
+        double value;
+        public string Speed {get;private set;}="";
+        public string SpeedShort => Speed.Split('·')[0].Trim();
+        static readonly Regex Rate=new Regex(@"(\d+(?:\.\d+)?)\s*([KMGT]?)i?B/s",RegexOptions.IgnoreCase);
+        public double BytesPerSecond {get;private set;}
+        public GridLength Fill => new GridLength(Math.Max(value,0),GridUnitType.Star);
+        public GridLength Rest => new GridLength(100-Math.Max(value,0),GridUnitType.Star);
+        public string Percent => value<0?"—":value.ToString("0.#")+"%";
+        public string Ink => Done?"#1A7C5E":Tab==4?"#BF4340":Tab==5?"#9A6719":Tab==2?"#47790F":"#728077";
+        public string Bar => Done?"#53AD93":Tab==4?"#D66C68":Tab==5?"#D7A454":Tab==2?"#84BE2B":"#94A89A";
+        public string Icon => Done?"\uE838":Tab==4?"\uE72C":CanStart?"\uE768":"\uE769";
+        public string ActionText => Done?"定位":Tab==4?"重试":Tab==5?"继续":CanStart?"开始":"暂停";
+        public string Tip => Done?"打开所在文件夹":State=="排队中"?"暂停排队":ActionText+"此任务";
+        public event PropertyChangedEventHandler PropertyChanged;
+        public void Progress(double percent,string speed="",string title=null) {
+            if(!string.IsNullOrWhiteSpace(title)) Data.Title=title;
+            value=double.IsNaN(percent)?-1:Math.Max(-1,Math.Min(percent,100)); Speed=speed;
+            if(value>=0 && value<100) Data.LastPercent=value;
+            var match=Rate.Match(speed);
+            BytesPerSecond=match.Success && double.TryParse(match.Groups[1].Value,System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture,out var v)
+                ?v*Math.Pow(1024," KMGT".IndexOf(match.Groups[2].Value.ToUpperInvariant(),StringComparison.Ordinal)):0;
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(""));
+        }
+        public void Set(string state,string message=null) {
+            Data.State=state; Data.Error=message;
+            double last=Data.LastPercent;
+            Progress(Done?100:state=="下载中" && last<=0?-1:last,state=="下载中"?"正在解析":"");
+        }
+    }
+
+    internal partial class Program {
+        Window win;
+        Config config;
+        readonly ObservableCollection<Row> rows = new ObservableCollection<Row>();
+        readonly History history=new History();
+        System.ComponentModel.ICollectionView view;
+        RadioButton[] tabs;
+        int tab;
+        readonly Dictionary<Row,CancellationTokenSource> active=new Dictionary<Row,CancellationTokenSource>();
+        readonly List<Row> pending=new List<Row>();
+        bool Busy => active.Count>0 || pending.Count>0;
+        bool pausingAll;
+        int done, skipped, failed;
+        bool closing, savingFailed;
+        Row detail;
+        readonly DispatcherTimer clipboard=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(400) };
+        readonly DispatcherTimer refresh=new DispatcherTimer {Interval=TimeSpan.FromMinutes(1)};
+        readonly DispatcherTimer meter=new DispatcherTimer {Interval=TimeSpan.FromSeconds(1)};
+        [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
+        uint lastClipboard;
+        T Get<T>(string name) where T:FrameworkElement => (T)win.FindName(name);
+        Button Btn(string name) => Get<Button>(name);
+        TextBox Box(string name) => Get<TextBox>(name);
+        CheckBox Check(string name) => Get<CheckBox>(name);
+        TextBlock Label(string name) => Get<TextBlock>(name);
+        TextBox Input => Box("Input");
+        ListBox List => Get<ListBox>("Rows");
+        bool Modal => Get<Grid>("Overlay").Visibility==Visibility.Visible;
+        void Show(string key,bool visible) => Get<FrameworkElement>(key).Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+        void Click(string key,Action action) => Btn(key).Click+=(o,e)=>action();
+        void Tell(string message,bool bad=false) {
+            Label("Status").Text=message;
+            Label("Status").ToolTip=message;
+            Get<System.Windows.Shapes.Ellipse>("Dot").Fill=bad?Brushes.IndianRed:new SolidColorBrush(Color.FromRgb(25,180,135));
+        }
+        void Warn(string message) => MessageBox.Show(win,message,"大嘴下载器",MessageBoxButton.OK,MessageBoxImage.Warning);
+        public static string Reason(string error) {
+            string s=(error??"").ToLowerInvariant();
+            if(s.Contains("http 474") || s.Contains("http error 474")) return "服务器拒绝了媒体请求（474）";
+            if(s.Contains("aria2c exited with code 22") && !s.Contains("http ")) return "服务器响应异常，点击右侧重试";
+            if(s.Contains("proxy")) return "请检查代理是否已启动或关闭代理";
+            if(s.Contains("unsupported url")) return "暂不支持这个链接";
+            if(s.Contains("403")) return "网站拒绝访问（403）";
+            if(s.Contains("404")) return "链接不存在（404）";
+            if(s.Contains("timed out") || s.Contains("timeout")) return "连接超时，请检查网络";
+            if(s.Contains("login") || s.Contains("sign in")) return "网站需要登录";
+            if(s.Contains("certificate")) return "证书校验失败";
+            return "点击视频信息查看详情";
+        }
+#if !TEST
+        [STAThread] public static void Main() {
+            try {
+                Directory.CreateDirectory(Files.Data);
+                using(var file=new FileStream(Path.Combine(Files.Data,"运行.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.DeleteOnClose)) {
+                    Files.Initialize();
+                    foreach(string folder in Directory.GetDirectories(Files.Temp,"qz-*"))Files.CleanTemp(folder);
+                    var app=new Application();
+                    var program=new Program();
+                    program.Init();
+                    app.Run(program.win);
+                }
+            } catch (Exception ex) {
+                MessageBox.Show("请确认同一目录下仅打开一个大嘴下载器，且软件文件夹可写。\n\n"+ex.GetBaseException().Message,"大嘴下载器",MessageBoxButton.OK,MessageBoxImage.Error);
+            }
+        }
+#endif
+        void Init() {
+            config=Files.Read<Config>(Files.Settings);
+            bool repaired=false;
+            foreach(var j in Files.Read<List<Job>>(Files.Queue)) {
+                if(j.State=="下载中" || j.State=="暂停中" || j.State=="排队中") j.State="已暂停";
+                // Older versions could confuse a resumed fragment with a skipped video.
+                if(j.State=="已跳过" && Regex.IsMatch(j.WorkTag??"", @"^qz-[a-f0-9]{12}-$") &&
+                   !string.IsNullOrEmpty(j.FileName) && Path.GetFileName(j.FileName).StartsWith(j.WorkTag,StringComparison.Ordinal)
+                   && File.Exists(Files.Absolute(j.FileName)) && new FileInfo(Files.Absolute(j.FileName)).Length>0) {
+                    j.State="已完成";repaired=true;
+                }
+                if(string.IsNullOrEmpty(j.AddedDay)) {
+                    var legacy=Regex.Match(j.Folder??"", @"(?:^|\\)(\d{8})(?:\\1)?$");
+                    j.AddedDay=legacy.Success?legacy.Groups[1].Value:File.GetLastWriteTime(Files.Queue).ToString("yyyyMMdd");
+                    if((j.State=="待下载" || j.State=="失败") && legacy.Success) j.Folder=null;
+                }
+                rows.Add(new Row(j));
+            }
+            history.Load(rows.Select(r=>r.Data));
+            if(repaired)Files.Save(Files.Queue,rows.Select(r=>r.Data).ToList());
+            using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
+                win=(Window)XamlReader.Load(stream);
+            win.SourceInitialized+=(s,e)=>{
+                int round=2;
+                DwmSetWindowAttribute(new WindowInteropHelper(win).Handle,33,ref round,sizeof(int));
+            };
+            var area=SystemParameters.WorkArea;
+            win.MinHeight=Math.Min(win.MinHeight,area.Height);
+            win.MinWidth=Math.Min(win.MinWidth,area.Width);
+            win.Height=Math.Min(win.Height,area.Height);
+            win.Width=Math.Min(win.Width,area.Width);
+            view=System.Windows.Data.CollectionViewSource.GetDefaultView(rows);
+            view.Filter=x=>tab==0 || ((Row)x).Tab==tab;
+            List.ItemsSource=view;
+            List.SizeChanged+=(s,e)=>{
+                bool compact=e.NewSize.Width<1050;
+                List.Tag=compact?"Compact":"Wide";
+                Btn("Retry").Content=compact?null:"重试失败";
+                Btn("Clear").Content=compact?null:"清除已完成";
+                foreach(var b in tabs ?? Array.Empty<RadioButton>())b.Margin=new Thickness(0,0,compact?15:23,0);
+            };
+            tabs=new[]{"All","Waiting","Running","Done","Error","Paused"}.Select(Get<RadioButton>).ToArray();
+            foreach(var b in tabs) b.Checked+=(s,e)=>{
+                tab=Array.IndexOf(tabs,s);
+                Update();
+                if(List.Items.Count>0)List.ScrollIntoView(List.Items[0]);
+            };
+            Click("Minimize",()=>win.WindowState=WindowState.Minimized);
+            Click("Maximize",()=>win.WindowState=win.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized);
+            win.StateChanged+=(s,e)=>{
+                bool max=win.WindowState==WindowState.Maximized;
+                Btn("Maximize").Tag=max?"\uE923":"\uE922";
+                Get<Grid>("Root").Margin=new Thickness(max?SystemParameters.WindowResizeBorderThickness.Left+SystemParameters.WindowNonClientFrameThickness.Left:0);
+            };
+            Click("Exit",win.Close);
+            win.Closing+=OnClosing;
+            win.Closed+=(s,e)=>{clipboard.Stop();refresh.Stop();meter.Stop();};
+            Click("Paste",()=>Paste(false));
+            Click("Import",Import);
+            Click("Add",()=>{if(string.IsNullOrWhiteSpace(Input.Text)) Paste(false); else AddTyped();});
+            Click("ClearInput",()=>Input.Clear());
+            Input.TextChanged+=(s,e)=>{Show("Hint",Input.Text.Length==0);Show("ClearInput",Input.Text.Length>0);};
+            Input.AllowDrop=false;
+            DataObject.AddPastingHandler(Input,(s,e)=>{
+                if(!e.DataObject.GetDataPresent(DataFormats.UnicodeText))return;
+                string content=e.DataObject.GetData(DataFormats.UnicodeText) as string;
+                if(!Links.Parse(content).Any())return;
+                e.CancelCommand();
+                Add(content);
+            });
+            win.PreviewKeyDown+=Keys;
+            win.PreviewDragOver+=(s,e)=>{
+                e.Effects=(!Modal && (e.Data.GetDataPresent(DataFormats.FileDrop)||e.Data.GetDataPresent(DataFormats.UnicodeText))) ? DragDropEffects.Copy:DragDropEffects.None;
+                e.Handled=true;
+            };
+            win.PreviewDrop+=(s,e)=>{
+                e.Handled=true;
+                if(Modal) return;
+                if(e.Data.GetData(DataFormats.FileDrop) is string[] files) ImportFiles(files);
+                else if(e.Data.GetData(DataFormats.UnicodeText) is string text) Add(text);
+            };
+            Check("Monitor").Checked+=(s,e)=>{
+                lastClipboard=GetClipboardSequenceNumber(); clipboard.Start(); Tell("正在监听新复制的链接，加入后请点击开始下载");
+            };
+            Check("Monitor").Unchecked+=(s,e)=>{clipboard.Stop();Tell("剪贴板监听已关闭");};
+            clipboard.Tick+=(s,e)=>{
+                uint n=GetClipboardSequenceNumber();
+                if(n==lastClipboard || n==0) return;
+                if(!Modal && !Paste(true)) return;
+                lastClipboard=n;
+            };
+            Click("OpenDir",()=>OpenFolder(config.Destination()));
+            Click("Start",()=>{
+                if(!string.IsNullOrWhiteSpace(Input.Text) && !AddTyped()) return;
+                tabs[0].IsChecked=true;
+                Enqueue(rows.Where(x=>x.State=="待下载" || x.State=="已暂停"));
+            });
+            Click("PauseAll",PauseAll);
+            Click("Clear",()=>{
+                int count=0;
+                for(int i=rows.Count-1;i>=0;i--)if(rows[i].Done){rows.RemoveAt(i);count++;}
+                SaveQueue();Update();Tell("已清除 "+count+" 条记录，视频文件和去重记录已保留");
+            });
+            Click("Retry",()=>Enqueue(rows.Where(x=>x.Tab==4)));
+            List.AddHandler(ButtonBase.ClickEvent,new RoutedEventHandler((s,e)=>{
+                if(!(e.OriginalSource is Button b) || !(b.DataContext is Row item)) return;
+                if(b.Name=="Act") Act(item);
+                else if(b.Name=="More") ShowMenu(item,b);
+            }));
+            List.PreviewMouseRightButtonUp+=(s,e)=>{
+                if(ItemsControl.ContainerFromElement(List,e.OriginalSource as DependencyObject) is ListBoxItem li && li.DataContext is Row row) {
+                    e.Handled=true; ShowMenu(row,li,true);
+                }
+            };
+            List.PreviewMouseLeftButtonUp+=(s,e)=>{
+                DependencyObject src=e.OriginalSource as DependencyObject;
+                while(src!=null && src!=List){
+                    if(src is ButtonBase) return;
+                    if(src is ListBoxItem container && container.DataContext is Row r) {Details(r);return;}
+                    src=src is Visual?VisualTreeHelper.GetParent(src):LogicalTreeHelper.GetParent(src);
+                }
+            };
+            List.KeyDown+=(s,e)=>{
+                if(!(List.SelectedItem is Row item) || e.OriginalSource is ButtonBase)return;
+                if(e.Key==Key.Enter)Details(item);
+                else if(e.Key==Key.Space)Act(item);
+                else if(e.Key==Key.C && Keyboard.Modifiers==ModifierKeys.Control)CopyLink(item);
+                else return;
+                e.Handled=true;
+            };
+            SetupDialogs();
+            meter.Tick+=(s,e)=>UpdateSpeed();
+            refresh.Tick+=(s,e)=>UpdatePath();
+            refresh.Start();
+            UpdatePath(); Update();
+            Tell(rows.Count==0?"就绪":"已恢复 "+rows.Count+" 个任务");
+        }
+        void UpdateSpeed() {
+            if(!Busy){
+                Label("TotalRate").Text=config.Turbo?$"高速模式   {config.Workers()} 任务 × {config.Threads()} 分片":"标准模式";
+                return;
+            }
+            double rate=rows.Where(x=>x.Tab==2).Sum(x=>x.BytesPerSecond);
+            Label("TotalRate").Text=rate>=1048576?$"总速度  {rate/1048576:0.00} MiB/s":$"总速度  {rate/1024:0} KiB/s";
+        }
+        void Update() {
+            view.Refresh();
+            int[] n=new int[tabs.Length];
+            foreach(var r in rows) {n[r.Tab]++;n[0]++;}
+            for(int i=0;i<tabs.Length;i++) tabs[i].DataContext=n[i].ToString();
+            Show("Empty",n[tab]==0);
+            Label("EmptyLine").Text=new[]{"还没有下载任务","暂无待下载任务","暂无进行中的任务","还没有完成的任务","没有下载失败的任务","暂无暂停的任务"}[tab];
+            Show("EmptyHelp",tab==0);
+            UpdateSpeed();
+            Btn("Clear").IsEnabled=n[3]>0;
+            Btn("Retry").IsEnabled=n[4]>0 && !pausingAll;
+            foreach(var id in new[]{"Settings","ChangeDir"})Btn(id).IsEnabled=!Busy;
+            Btn("Start").IsEnabled=!pausingAll;
+            Btn("PauseAll").IsEnabled=Busy && !pausingAll;
+            if(detail!=null && Modal)UpdateDetail(detail);
+        }
+        void UpdatePath() {
+            string path=config.Destination();
+            Label("Dir").Text=path;
+            Label("Dir").ToolTip=path;
+            Label("Network").Text=config.UseProxy?"代理  ·  "+config.Proxy.Replace("http://",""):"直连";
+        }
+        void SaveQueue() {
+            try {
+                Files.Save(Files.Queue,rows.Select(r=>r.Data).ToList());
+                savingFailed=false;
+            } catch(Exception ex) {
+                if(!savingFailed) Warn("队列无法保存，退出后可能丢失本次修改。\n"+ex.Message);
+                savingFailed=true;
+            }
+        }
+        void Keys(object sender,KeyEventArgs e) {
+            if(Modal) { if(e.Key==Key.Escape) {CloseModal();e.Handled=true;}return; }
+            if(Keyboard.Modifiers!=ModifierKeys.Control) return;
+            if(e.Key==Key.V && !Input.IsKeyboardFocusWithin) Paste(false);
+            else if(e.Key==Key.O) Import();
+            else if(e.Key==Key.Enter) AddTyped();
+            else return;
+            e.Handled=true;
+        }
+        bool Paste(bool auto) {
+            try {
+                string value=Clipboard.GetText();
+                if(!auto || Regex.IsMatch(value,@"^\s*https?://",RegexOptions.IgnoreCase)) Add(value,auto);
+                return true;
+            } catch(Exception) {
+                if(!auto)Tell("暂时无法读取剪贴板，请重试",true);
+                return false;
+            }
+        }
+        void Import() {
+            var dlg=new OpenFileDialog{Title="导入视频链接",Filter="文本文件 (*.txt)|*.txt",Multiselect=true,CheckFileExists=true};
+            if(dlg.ShowDialog(win)==true) ImportFiles(dlg.FileNames);
+        }
+        void ImportFiles(string[] paths) {
+            try {Add(string.Join("\n",paths.Select(Links.TextFile)));}
+            catch(Exception ex){Warn("导入失败\n"+ex.Message);}
+        }
+        bool AddTyped() {
+            bool ok=Add(Input.Text);
+            if(ok)Input.Clear();
+            return ok;
+        }
+        bool Add(string text,bool silent=false,string date=null) {
+            string day=date??Config.Today;
+            string folder=config.Destination(day);
+            var lookup=rows.GroupBy(r=>History.Key(r.Url)).ToDictionary(g=>g.Key,g=>g.First());
+            var seen=new HashSet<string>(StringComparer.Ordinal);
+            int count=0,dupes=0,moved=0,present=0,problems=0;
+            string issue=null;
+            foreach(string s in Links.Parse(text)) {
+                string key=History.Key(s);
+                if(!seen.Add(key)){dupes++;continue;}
+                lookup.TryGetValue(key,out var row);
+                if(row!=null && row.Tab==2){dupes++;continue;}
+                try {
+                    var known=history.Reuse(s,folder,day,out bool relocated);
+                    if(known!=null) {
+                        if(row==null) {
+                            row=new Row(new Job{Url=s});
+                            rows.Add(row);
+                        }
+                        row.Data.FileName=known.FileName;
+                        row.Data.Folder=Files.Portable(folder);
+                        row.Data.AddedDay=day;
+                        row.Data.Title=known.Title;
+                        row.Set("已完成");
+                        if(relocated)moved++;else present++;
+                        continue;
+                    }
+                } catch(Exception ex) {
+                    problems++;
+                    issue=ex.Message;
+                    continue;
+                }
+                if(row!=null) {
+                    if(row.Tab==4 || row.State=="待下载" && row.Data.AddedDay!=day) {
+                        row.Data.AddedDay=day;row.Data.Folder=null;row.Set("待下载");count++;
+                    }else dupes++;
+                    continue;
+                }
+                rows.Add(new Row(new Job{Url=s,AddedDay=day}));count++;
+            }
+            if(seen.Count==0) {
+                if(!silent){Tell("未识别到链接，请粘贴以 http:// 或 https:// 开头的网址",true);Input.Focus();}
+                return false;
+            }
+            if(count+moved+present>0) {
+                if(!silent && tab>1)tabs[0].IsChecked=true;
+                Update();SaveQueue();
+            }
+            var notes=new List<string>();
+            if(count>0) notes.Add("已加入 "+count+" 项"+(Busy?"，可单独开始":""));
+            if(moved>0) notes.Add("已移到今日目录 "+moved+" 项");
+            if(present>0) notes.Add("当前目录已有 "+present+" 项");
+            if(dupes>0) notes.Add("队列重复 "+dupes+" 项");
+            if(problems>0) notes.Add(problems+" 项未移动，"+issue);
+            Tell(string.Join("  ·  ",notes),problems>0);
+            return problems==0;
+        }
+        void Act(Row r) {
+            if(!rows.Contains(r) || !r.ActionEnabled)return;
+            if(r.Done){Locate(r);return;}
+            if(pausingAll)return;
+            if(r.CanStart)Enqueue(new[]{r},true);
+            else PauseOne(r);
+        }
+        void CopyLink(Row r) {
+            try {
+                Clipboard.SetText(r.Url);lastClipboard=GetClipboardSequenceNumber();
+                Tell("链接已复制");
+                if(Modal)Btn("Copy").Content="已复制";
+            } catch{Warn("暂时无法写入剪贴板");}
+        }
+        void ShowMenu(Row r,FrameworkElement anchor,bool atMouse=false) {
+            var menu=new ContextMenu{PlacementTarget=anchor,Placement=atMouse?PlacementMode.MousePoint:PlacementMode.Bottom,
+                FontFamily=win.FontFamily,FontSize=13,MinWidth=192,Style=(Style)win.FindResource("RoundMenu")};
+            void Option(string caption,string symbol,Action click,bool enabled=true) {
+                var item=new MenuItem{Header=caption,IsEnabled=enabled,Style=(Style)win.FindResource("RoundOption"),
+                    Icon=new TextBlock{FontFamily=new FontFamily("Segoe MDL2 Assets"),Text=symbol,FontSize=14}};
+                item.Click+=(s,e)=>{if(rows.Contains(r))click();};
+                menu.Items.Add(item);
+            }
+            if(!r.Done) {
+                string before=r.State;
+                Option(r.Tip,r.Icon,()=>{if(r.State==before)Act(r);},r.ActionEnabled && !pausingAll);
+                if(r.State=="排队中")Option("移到队首","\uE74A",()=>{
+                    if(!pending.Remove(r))return;
+                    pending.Insert(0,r);Tell("此任务将在下一个空位开始");
+                },pending.IndexOf(r)>0);
+            }
+            Option("任务详情","\uE946",()=>Details(r));
+            Option("复制链接","\uE8C8",()=>CopyLink(r));
+            Option("打开所在目录","\uE838",()=>{
+                if(!string.IsNullOrEmpty(r.Data.FileName))Locate(r);
+                else OpenFolder(r.Data.Folder!=null?Files.Absolute(r.Data.Folder):config.Destination(r.Data.AddedDay));
+            });
+            menu.Items.Add(new Separator());
+            Option("从列表移除","\uE711",()=>{
+                if(!r.Removable)return;
+                pending.Remove(r);rows.Remove(r);SaveQueue();Update();Tell("已移除任务，保留本地文件和下载历史");
+            },r.Removable);
+            menu.IsOpen=true;
+        }
+
+        // The dispatcher owns both collections. Only an explicit start action
+        // schedules a row, and a stopped worker keeps its slot until it exits.
+        void Enqueue(IEnumerable<Row> selection,bool priority=false) {
+            if(pausingAll || closing)return;
+            var list=selection.Where(r=>rows.Contains(r) && r.CanStart).Distinct().ToList();
+            if(list.Count==0){Tell("没有新的待下载任务");return;}
+            if(!Busy)done=skipped=failed=0;
+            foreach(var r in list)r.Set("排队中");
+            if(priority)pending.InsertRange(0,list);else pending.AddRange(list);
+            Pump();
+            if(priority && pending.Contains(list[0]))Tell("并行任务已满，此任务将在下一个空位开始");
+        }
+        void Pump() {
+            while(!pausingAll && !closing && active.Count<config.Workers() && pending.Count>0){
+                var r=pending[0];pending.RemoveAt(0);
+                if(!rows.Contains(r) || r.State!="排队中")continue;
+                var source=new CancellationTokenSource();
+                active.Add(r,source);
+                r.Set("下载中");
+                RunOne(r,source);
+            }
+            if(Busy)meter.Start();else meter.Stop();
+            SaveQueue();Update();
+            if(Busy)Tell(pausingAll?"正在暂停全部任务…":$"下载中 {active.Count}    排队中 {pending.Count}    完成 {done}    失败 {failed}");
+        }
+        void PauseOne(Row r) {
+            if(pending.Remove(r)){
+                r.Set("已暂停");SaveQueue();Update();Tell($"已暂停排队，另有 {pending.Count} 项排队中");return;
+            }
+            if(active.TryGetValue(r,out var source) && !source.IsCancellationRequested){
+                r.Set("暂停中");source.Cancel();Update();
+            }
+        }
+        void PauseAll() {
+            if(!Busy || pausingAll)return;
+            pausingAll=true;
+            foreach(var r in pending)r.Set(r.Data.Folder==null?"待下载":"已暂停");
+            pending.Clear();
+            foreach(var pair in active.ToArray()){
+                pair.Key.Set("暂停中");pair.Value.Cancel();
+            }
+            SaveQueue();Update();Tell("正在暂停全部任务…");
+        }
+        async void RunOne(Row r,CancellationTokenSource source) {
+            var token=source.Token;
+            try {
+                if(r.Data.Folder==null && string.IsNullOrEmpty(r.Data.WorkTag))
+                    r.Data.WorkTag="qz-"+Guid.NewGuid().ToString("N").Substring(0,12)+"-";
+                string dest=r.Data.Folder==null?config.Destination(r.Data.AddedDay):Files.Absolute(r.Data.Folder);
+                r.Data.Folder=Files.Portable(dest);
+                Action<string,double,string> progress=(title,p,info)=>win.Dispatcher.BeginInvoke(new Action(()=>{
+                    if(!token.IsCancellationRequested && active.TryGetValue(r,out var current) && current==source)
+                        r.Progress(p<=0 && r.Data.LastPercent>0?r.Data.LastPercent:p,info,title);
+                }));
+                var result=await Task.Run(()=>Engine.Run(config,r.Url,dest,r.Data.WorkTag,token,progress));
+                if(result.Title!=null)r.Data.Title=result.Title;
+                if(result.Error==null && !result.Skipped)
+                    result.FileName=Engine.Publish(result.FileName,r.Data.WorkTag);
+                if(!string.IsNullOrEmpty(result.FileName))r.Data.FileName=Files.Portable(result.FileName);
+                if(result.Error!=null){r.Set("失败",result.Error);failed++;}
+                else if(result.Skipped){r.Set("已跳过");skipped++;}
+                else {history.Remember(r.Data);r.Set("已完成");done++;}
+            } catch(Exception ex) {
+                if(token.IsCancellationRequested)r.Set("已暂停");
+                else {r.Set("失败",ex.Message);failed++;}
+            } finally {
+                active.Remove(r);source.Dispose();
+                bool wasPaused=pausingAll;
+                if(active.Count==0)pausingAll=false;
+                Pump();
+                if(!Busy){
+                    Tell(wasPaused?"已暂停全部任务":r.State=="已暂停"?"任务已暂停，可单独继续":$"本轮结束    完成 {done}    跳过 {skipped}    失败 {failed}",failed>0);
+                    if(closing)win.Close();
+                }
+            }
+        }
+        void OnClosing(object sender,CancelEventArgs e) {
+            if(!Busy)return;
+            e.Cancel=true;
+            if(closing)return;
+            if(MessageBox.Show(win,"下载仍在进行，是否暂停并退出？\n下次打开可从队列继续。","大嘴下载器",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes) {
+                if(Busy){closing=true;PauseAll();}else e.Cancel=false;
+            }
+        }
+        void OpenFolder(string path) {
+            try {
+                Directory.CreateDirectory(path);
+                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"\""+path+"\""){UseShellExecute=false});
+            } catch(Exception ex) {Warn("无法打开目录\n"+ex.Message);}
+        }
+        void Locate(Row r) {
+            try {
+                if(r.Data.FileName!=null && File.Exists(Files.Absolute(r.Data.FileName))) {
+                    Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,\""+Files.Absolute(r.Data.FileName)+"\""){UseShellExecute=false});
+                } else if(r.State=="已跳过") Details(r);
+                else if(r.Data.Folder!=null && Directory.Exists(Files.Absolute(r.Data.Folder))) OpenFolder(Files.Absolute(r.Data.Folder));
+                else Tell("文件不存在或已被移动",true);
+            } catch(Exception ex) {Warn(ex.Message);}
+        }
+        void CloseModal() {Show("Overlay",false);detail=null;SetMainEnabled(true);}
+        void SetMainEnabled(bool value) {
+            var root=Get<Grid>("Root");
+            root.Children[0].IsEnabled=root.Children[1].IsEnabled=value;
+        }
+        void OpenModal(bool settings) {
+            SetMainEnabled(false);
+            Label("ModalTitle").Text=settings?"下载设置":"任务详情";
+            Show("ConfigBody",settings);Show("InfoBody",!settings);Show("Overlay",true);
+            Btn("Dismiss").Focus();
+        }
+        void Details(Row r) {
+            detail=r;
+            Btn("Copy").Content="复制链接";
+            UpdateDetail(r);
+            OpenModal(false);
+        }
+        void UpdateDetail(Row r) {
+            Label("DetailName").Text=r.Name;
+            Label("DetailState").Text=r.State+"    ·    "+new Uri(r.Url).Host;
+            Box("DetailLink").Text=r.Url;
+            Box("DetailMessage").Text=r.Data.Error??(r.State=="已跳过"?"去重记录中已有此视频，或本地已有同名文件。":
+                (r.Data.FileName!=null?Files.Absolute(r.Data.FileName):r.Data.Folder!=null?Files.Absolute(r.Data.Folder):config.Destination(r.Data.AddedDay)));
+            Btn("DetailAction").Content=r.State=="已跳过" && r.Data.FileName==null?"关闭":r.Tip;
+            Btn("DetailAction").IsEnabled=r.ActionEnabled && !pausingAll;
+        }
+        void SetupDialogs() {
+            Click("Dismiss",CloseModal);
+            Click("Copy",()=>CopyLink(detail));
+            Click("DetailAction",()=>{
+                Row r=detail; CloseModal();
+                if(r.State!="已跳过" || r.Data.FileName!=null)Act(r);
+            });
+            Click("Settings",()=>{Fill(config);OpenModal(true);});
+            Click("ChangeDir",()=>{Fill(config);OpenModal(true);Box("PathBox").Focus();Box("PathBox").SelectAll();});
+            Click("Defaults",()=>Fill(new Config()));
+            Click("Save",()=>{
+                try {
+                    var c=ReadFields();
+                    if(c.UseProxy && (!Uri.TryCreate(c.Proxy,UriKind.Absolute,out var proxy) ||
+                       proxy.Scheme!="http" || proxy.UserInfo!="" || proxy.Host=="" || proxy.PathAndQuery!="/"
+                       || proxy.Fragment!="" || c.Proxy.Any(char.IsWhiteSpace)))
+                        throw new InvalidDataException("请填写有效的 HTTP 代理，例如 http://localhost:8080");
+                    Directory.CreateDirectory(Files.Absolute(c.Folder));
+                    Files.Save(Files.Settings,c);
+                    bool change=c.Folder!=config.Folder || c.Daily!=config.Daily;
+                    config=c;
+                    if(change) foreach(var r in rows.Where(x=>x.Tab==4 || x.Tab==1 || x.Tab==5)) r.Data.Folder=null;
+                    SaveQueue(); UpdatePath(); UpdateSpeed(); CloseModal(); Tell("设置已保存");
+                }catch(Exception ex){Warn("无法保存设置\n"+ex.Message);}
+            });
+            Click("Browse",()=>{
+                try {
+                    using(var picker=new System.Windows.Forms.FolderBrowserDialog()) {
+                        picker.Description="选择视频保存目录";
+                        try {picker.SelectedPath=Files.Absolute(ReadFields().Folder);} catch{}
+                        if(picker.ShowDialog(new Owner(win))==System.Windows.Forms.DialogResult.OK)
+                            Box("PathBox").Text=Files.Portable(picker.SelectedPath);
+                    }
+                }catch(Exception ex){Warn(ex.Message);}
+            });
+            Box("PathBox").TextChanged+=(s,e)=>Preview();
+            Check("Daily").Click+=(s,e)=>Preview();
+        }
+        class Owner:System.Windows.Forms.IWin32Window {
+            public IntPtr Handle { get; }
+            public Owner(Window w){Handle=new WindowInteropHelper(w).Handle;}
+        }
+        Config ReadFields() {
+            var folder=Box("PathBox").Text.Trim().Trim('"');
+            if(string.IsNullOrEmpty(folder) || folder.IndexOfAny(new[]{'*','?','"','<','>','|'})>=0 ||
+                (Path.IsPathRooted(folder) && !Regex.IsMatch(folder,@"^(?:[A-Za-z]:[\\/]|\\\\[^\\])")))
+                throw new InvalidDataException("请填写有效的文件夹路径。");
+            return new Config {Folder=Files.Portable(folder),Daily=Check("Daily").IsChecked==true,
+                UseProxy=Check("ProxyOn").IsChecked==true,Proxy=Box("ProxyBox").Text.Trim(),
+                Turbo=Check("Turbo").IsChecked==true,Parallel=Get<ComboBox>("Workers").SelectedIndex+1,
+                Fragments=Get<ComboBox>("Fragments").SelectedItem is ComboBoxItem chosen ? int.Parse(chosen.Content.ToString()):16,
+                Safari=Check("Safari").IsChecked==true, SkipCheck=Check("SkipCheck").IsChecked==true};
+        }
+        void Preview() {
+            try {
+                var c=ReadFields();
+                Label("Preview").Text=(Path.IsPathRooted(c.Folder)?"外部目录  ·  ":"随软件迁移  ·  ")+c.Destination();
+            } catch {Label("Preview").Text="请输入有效的文件夹路径";}
+        }
+        void Fill(Config c) {
+            Check("Turbo").IsChecked=c.Turbo;
+            Get<ComboBox>("Workers").SelectedIndex=Math.Max(0,Math.Min(5,c.Parallel-1));
+            var index=Array.IndexOf(new[]{8,12,16,24,32},c.Fragments);
+            Get<ComboBox>("Fragments").SelectedIndex=index<0?2:index;
+            Box("PathBox").Text=c.Folder; Check("Daily").IsChecked=c.Daily;
+            Check("ProxyOn").IsChecked=c.UseProxy;Box("ProxyBox").Text=c.Proxy;
+            Check("Safari").IsChecked=c.Safari;Check("SkipCheck").IsChecked=c.SkipCheck;
+            Preview();
+        }
+    }
+}

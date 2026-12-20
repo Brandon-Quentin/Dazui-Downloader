@@ -1,0 +1,305 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+namespace Qingzhou {
+    internal static class Files {
+        public static readonly string Home = AppDomain.CurrentDomain.BaseDirectory;
+        public static readonly string Tools = Path.Combine(Home, "工具");
+        public static readonly string Data = Path.Combine(Home, "数据");
+        public static readonly string Archive = Path.Combine(Data, "downloaded.txt");
+        public static readonly string Temp = Path.Combine(Data, "临时");
+        public static readonly string Settings = Path.Combine(Data, "设置.json");
+        public static readonly string Queue = Path.Combine(Data, "队列.json");
+        public static string Absolute(string path) => Path.GetFullPath(Path.Combine(Home, path));
+        public static string Portable(string path) {
+            string full = Absolute(path);
+            if(full.TrimEnd('\\').Equals(Home.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)) return ".";
+            return full.StartsWith(Home, StringComparison.OrdinalIgnoreCase) ?
+                (full.Length == Home.Length ? "." : full.Substring(Home.Length)) : full;
+        }
+        public static JavaScriptSerializer Json() => new JavaScriptSerializer { MaxJsonLength = 64000000 };
+        public static T Read<T>(string file) where T : new() {
+            if (!File.Exists(file)) return new T();
+            return Json().Deserialize<T>(File.ReadAllText(file)) ?? throw new InvalidDataException(file);
+        }
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode,SetLastError=true)]
+        static extern bool MoveFileEx(string source,string destination,int flags);
+        public static void Save(string file, object obj) {
+            string temp = file + ".tmp";
+            File.WriteAllText(temp, Json().Serialize(obj), new UTF8Encoding(false));
+            if(!MoveFileEx(temp,file,9)) throw new System.ComponentModel.Win32Exception();
+        }
+        public static void CleanTemp(string path) {
+            if(!Path.GetDirectoryName(Path.GetFullPath(path)).Equals(Temp,StringComparison.OrdinalIgnoreCase) ||
+                !Regex.IsMatch(Path.GetFileName(path),@"^qz-[a-f0-9]{32}$")) return;
+            for(int n=0;n<4;n++) {
+                try {
+                    if(!Directory.Exists(path) || (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) return;
+                    Directory.Delete(path,true);
+                    return;
+                } catch(IOException) {} catch(UnauthorizedAccessException) {}
+                Thread.Sleep(120);
+            }
+        }
+        public static void Initialize() {
+            Directory.CreateDirectory(Data);
+            Directory.CreateDirectory(Temp);
+            using (File.Open(Archive, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read)) {}
+            foreach (var name in new[]{"yt-dlp.exe","aria2c.exe","ffmpeg.exe","ffprobe.exe"}) {
+                if (!File.Exists(Path.Combine(Tools, name))) throw new FileNotFoundException("工具文件夹缺少 " + name);
+            }
+        }
+    }
+
+    public class Config {
+        public string Folder {get;set;} = "下载";
+        public bool Daily {get;set;} = true;
+        public bool UseProxy {get;set;} = false;
+        public string Proxy {get;set;} = "";
+        public bool Safari {get;set;} = true;
+        public bool SkipCheck {get;set;}
+        public bool Turbo {get;set;}=true;
+        public int Parallel {get;set;}=3;
+        public int Fragments {get;set;}=16;
+        public int Workers() => Turbo?Math.Min(6,Math.Max(1,Parallel)):1;
+        public int Threads() => Turbo?Math.Min(32,Math.Max(8,Fragments)):16;
+        public static string Today => DateTime.Today.ToString("yyyyMMdd",CultureInfo.InvariantCulture);
+        public string Destination(string day=null) {
+            if(!Daily) return Files.Absolute(Folder);
+            if(!DateTime.TryParseExact(day,"yyyyMMdd",CultureInfo.InvariantCulture,DateTimeStyles.None,out _))day=Today;
+            return Path.Combine(Files.Absolute(Folder),day);
+        }
+    }
+
+    public class Job {
+        public double LastPercent {get;set;}
+        public string WorkTag {get;set;}
+        public string AddedDay {get;set;}
+        public string Url {get;set;}
+        public string Title {get;set;}
+        public string FileName {get;set;}
+        public string Folder {get;set;}
+        public string Error {get;set;}
+        public string State {get;set;} = "待下载";
+    }
+
+    internal static class Links {
+        static readonly Regex Url = new Regex(@"https?://[^\s<>""“”‘’《》【】。，、；｜]+",RegexOptions.IgnoreCase|RegexOptions.Compiled);
+        public static IEnumerable<string> Parse(string input) {
+            foreach (Match match in Url.Matches(input ?? "")) {
+                string s = match.Value.TrimEnd('.',',',';', '\'', '！','？');
+                if (s.EndsWith(")") && !s.Contains("(")) s=s.TrimEnd(')');
+                if (s.EndsWith("）") && !s.Contains("（")) s=s.TrimEnd('）');
+                if (s.EndsWith("]") && !s.Contains("[")) s=s.TrimEnd(']');
+                if (s.Length < 16000 && Uri.TryCreate(s,UriKind.Absolute,out var u) &&
+                    !string.IsNullOrEmpty(u.Host) && u.UserInfo.Length==0 && !s.Contains("\\") && !s.Any(char.IsControl))
+                    yield return s;
+            }
+        }
+        public static string TextFile(string path) {
+            var f=new FileInfo(path);
+            if (!f.Extension.Equals(".txt",StringComparison.OrdinalIgnoreCase) || f.Length>16*1024*1024)
+                throw new InvalidDataException("请选择 16 MB 以内的 TXT 文件。");
+            string contents;
+            try {contents=File.ReadAllText(path,new UTF8Encoding(false,true));}
+            catch (DecoderFallbackException) {contents=File.ReadAllText(path,Encoding.GetEncoding("GB18030"));}
+            return string.Join("\n",contents.Split('\n').Where(l=>!Regex.IsMatch(l,@"^\s*[#;/]")));
+        }
+    }
+
+    // One job object per active URL. All children, including aria2c and FFmpeg,
+    // are stopped together, even when the window exits unexpectedly.
+    sealed class ProcessGroup : IDisposable {
+        [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr CreateJobObject(IntPtr a, string name);
+        [DllImport("kernel32.dll", SetLastError=true)] static extern bool SetInformationJobObject(IntPtr h,int info,IntPtr data,int size);
+        [DllImport("kernel32.dll", SetLastError=true)] static extern bool AssignProcessToJobObject(IntPtr h, IntPtr p);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        IntPtr handle;
+        public ProcessGroup() {
+            handle=CreateJobObject(IntPtr.Zero,null);
+            if(handle==IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+            // JOBOBJECT_EXTENDED_LIMIT_INFORMATION, x64, LimitFlags offset 16.
+            byte[] block=new byte[144]; block[17]=0x20;
+            IntPtr ptr=Marshal.AllocHGlobal(block.Length);
+            try {
+                Marshal.Copy(block,0,ptr,block.Length);
+                if (!SetInformationJobObject(handle,9,ptr,block.Length)) {
+                    var ex=new System.ComponentModel.Win32Exception(); Dispose(); throw ex;
+                }
+            } finally {Marshal.FreeHGlobal(ptr);}
+        }
+        public void Attach(Process p) {
+            if (!AssignProcessToJobObject(handle,p.Handle)) {
+                var ex=new System.ComponentModel.Win32Exception();
+                try {p.Kill();}catch{}
+                throw ex;
+            }
+        }
+        public void Dispose() {
+            IntPtr old=Interlocked.Exchange(ref handle,IntPtr.Zero);
+            if(old!=IntPtr.Zero) CloseHandle(old);
+        }
+    }
+
+    internal class Result {
+        public bool Skipped;
+        public string FileName,Error,Title;
+        public int ExitCode;
+    }
+
+    internal static class Engine {
+        static string Quote(string value) {
+            return "\"" + Regex.Replace(value, "(\\\\*)\"","$1$1\\\"").TrimEnd('\\') +
+                new string('\\',2*(value.Length-value.TrimEnd('\\').Length)) + "\"";
+        }
+        internal static string FormatFor(string url) {
+            const string original="b[protocol=https]/bv*+ba/b";
+            var host=new Uri(url).IdnHost.TrimEnd('.');
+            // This site's direct MP4 may return HTTP 474 even when its HLS stream is available.
+            if (host.Equals("pornhub.com",StringComparison.OrdinalIgnoreCase) ||
+                host.EndsWith(".pornhub.com",StringComparison.OrdinalIgnoreCase))
+                return "b[protocol^=m3u8]/bv[protocol^=m3u8]+ba[protocol^=m3u8]/"+original;
+            return original;
+        }
+        static ProcessStartInfo StartInfo(Config c,string folder,string temp,string url,string tag) {
+            string aria="aria2c:-x 16 -s 16 -k 1M --file-allocation=none";
+            if(c.SkipCheck) aria+=" --check-certificate=false";
+            var args = new List<string> {
+                "--ignore-config","--no-update","--no-cache-dir","--proxy", c.UseProxy ? c.Proxy : "",
+                "-f",FormatFor(url),"--merge-output-format","mp4",
+                "-o", Path.Combine(folder.Replace("%","%%"),tag+"%(title).150B.%(ext)s"),
+                "--windows-filenames","--trim-filenames","200","--no-overwrites","--download-archive",Files.Archive,
+                "--concurrent-fragments",c.Threads().ToString(CultureInfo.InvariantCulture),"--downloader","m3u8:native","--downloader","http,dash:aria2c",
+                "--downloader-args",aria,"--retries","10","--fragment-retries","20","--file-access-retries","5",
+                "--retry-sleep","fragment:exp=2:60","--sleep-requests",c.Turbo?"0.5":"2",
+                "--socket-timeout","30","--ignore-errors",
+                "--ffmpeg-location",Files.Tools,"--encoding","utf-8","--no-color","--newline",
+                "--print","before_dl:Q_TITLE:%(title)j","--print","after_move:Q_FILE:%(filepath)j",
+                "--progress-template","download:Q_STAT:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
+                "--progress-delta","0.4","--no-simulate","--no-quiet","--progress","-a","-"
+            };
+            if(!c.Turbo) args.AddRange(new[]{"--sleep-interval","3","--max-sleep-interval","10"});
+            if(c.Safari) args.AddRange(new[]{"--impersonate","safari"});
+            var info = new ProcessStartInfo {
+                FileName=Path.Combine(Files.Tools,"yt-dlp.exe"),Arguments=string.Join(" ",args.Select(Quote)),
+                WorkingDirectory=Files.Tools,UseShellExecute=false,CreateNoWindow=true,
+                RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,
+                StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8
+            };
+            info.EnvironmentVariables["PATH"]=Files.Tools+";"+Environment.SystemDirectory+";"+Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            info.EnvironmentVariables["TEMP"]=info.EnvironmentVariables["TMP"]=temp;
+            info.EnvironmentVariables["PYTHONIOENCODING"]="utf-8";
+            foreach(string key in info.EnvironmentVariables.Keys.Cast<string>().Where(k=>k.EndsWith("_PROXY",StringComparison.OrdinalIgnoreCase)).ToArray())
+                info.EnvironmentVariables.Remove(key);
+            return info;
+        }
+
+        static readonly Regex Aria=new Regex(@"\((\d+)%\).*?(?:DL:([^\s\]]+))",RegexOptions.Compiled);
+        static string Unquote(string s) {try{return Files.Json().Deserialize<string>(s);}catch{return s;}}
+        public static Result Run(Config config,string url,string destination,string tag,CancellationToken cancel,
+                                 Action<string,double,string> report) {
+            if(!string.IsNullOrEmpty(tag) && !Regex.IsMatch(tag,@"^qz-[a-f0-9]{12}-$"))
+                throw new InvalidDataException("任务标识无效");
+            string temp=Path.Combine(Files.Temp,"qz-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temp);
+            try { return Download(config,url,destination,cancel,report,temp,tag); }
+            finally { Files.CleanTemp(temp); }
+        }
+        // Called on the UI thread, once the worker has exited. Existing partial
+        // downloads from earlier versions keep their original untagged paths.
+        public static string Publish(string path,string tag) {
+            if(string.IsNullOrEmpty(tag) || string.IsNullOrEmpty(path) || !File.Exists(path))return path;
+            string name=Path.GetFileName(path);
+            if(!name.StartsWith(tag,StringComparison.Ordinal))return path;
+            name=name.Substring(tag.Length);
+            string dir=Path.GetDirectoryName(path), target=Path.Combine(dir,name);
+            string stem=Path.GetFileNameWithoutExtension(name), ext=Path.GetExtension(name);
+            for(int n=2; File.Exists(target) || File.Exists(target+".part") || Directory.Exists(target); n++)
+                target=Path.Combine(dir,stem+" ("+n+")"+ext);
+            try {File.Move(path,target);return target;}
+            catch(IOException){return path;}
+            catch(UnauthorizedAccessException){return path;}
+        }
+        static Result Download(Config config,string url,string destination,CancellationToken cancel,
+                                 Action<string,double,string> report,string temp,string tag) {
+            var r=new Result();
+            string last="", error="", httpStatus="";
+            object gate=new object();
+            DataReceivedEventHandler parse=(o,e)=>{
+                var s=e.Data?.Trim();
+                if(string.IsNullOrEmpty(s) || cancel.IsCancellationRequested) return;
+                lock(gate) {
+                    last=s;
+                    if(s.Contains("status=") || s.Contains("HTTP Error ")) {
+                        var status=Regex.Match(s,@"(?:\bstatus=|HTTP Error )([45]\d\d)\b");
+                        if(status.Success)httpStatus=status.Groups[1].Value;
+                    }
+                    if (s.StartsWith("Q_TITLE:")) {
+                        r.Title=Unquote(s.Substring(8)); report(r.Title,0,"准备下载");
+                    } else if (s.StartsWith("Q_FILE:")) {
+                        r.FileName=Unquote(s.Substring(7));
+                    } else if (s.StartsWith("Q_STAT:")) {
+                        string[] p=s.Substring(7).Split('|');
+                        double percent;
+                        if(p.Length==3 && double.TryParse(p[0].Trim().TrimEnd('%'),NumberStyles.Float,CultureInfo.InvariantCulture,out percent)) {
+                            var speed=p[1].Trim();
+                            var eta=p[2].Trim();
+                            report(null,percent,percent>=100?"正在处理":speed+(eta.Contains(":")?"  ·  剩余 "+eta:""));
+                        } else report(null,-1,"下载中");
+                    } else if(s.Contains("has already been recorded in the archive") ||
+                              (s.Contains("has already been downloaded") && !s.Contains(".part-Frag"))) {
+                        r.Skipped=true;
+                    } else if(s.StartsWith("ERROR:") || s.Contains("ERROR: [")) {
+                        error=s;
+                    } else if(s.Contains("[Merger]") || s.Contains("[Fixup") || s.Contains("[VideoRemuxer]")) {
+                        report(null,100,"正在合并");
+                    } else if(s.Contains("Sleeping") || s.Contains("sleeping")) {
+                        report(null,-1,"间隔等待中");
+                    } else if(s.Contains("[download] Destination:")) {
+                        report(null,-1,"正在下载");
+                    } else if(s.Contains("DL:")) {
+                        var m=Aria.Match(s);
+                        if(m.Success) report(null,double.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture),m.Groups[2].Value+"/s");
+                    }
+                }
+            };
+            cancel.ThrowIfCancellationRequested();
+            Directory.CreateDirectory(destination);
+            using(var group=new ProcessGroup())
+            using(var p=new Process {StartInfo=StartInfo(config,destination,temp,url,tag)}) {
+                p.OutputDataReceived+=parse; p.ErrorDataReceived+=parse;
+                p.Start(); group.Attach(p);
+                using(cancel.Register(group.Dispose)) {
+                    p.BeginOutputReadLine(); p.BeginErrorReadLine();
+                    // The clipboard value is never interpolated into shell commands.
+                    string encoded=Regex.Replace(url,@"[^\x00-\x7F]+",m=>Uri.EscapeDataString(m.Value));
+                    var data=Encoding.ASCII.GetBytes(encoded+"\n");
+                    try {p.StandardInput.BaseStream.Write(data,0,data.Length);p.StandardInput.Close();}
+                    catch(IOException) {}
+                    p.WaitForExit();
+                    r.ExitCode=p.ExitCode;
+                }
+            }
+            if(r.ExitCode!=0 || !File.Exists(r.FileName))cancel.ThrowIfCancellationRequested();
+            // A cached fragment is not a skipped video. An after_move event for
+            // this job's own tagged file confirms a full output was produced.
+            if(r.Skipped && r.ExitCode==0 && !string.IsNullOrEmpty(tag) && File.Exists(r.FileName)
+               && Path.GetFileName(r.FileName).StartsWith(tag,StringComparison.Ordinal))r.Skipped=false;
+            if (r.ExitCode!=0 || error!="" || (!r.Skipped && !File.Exists(r.FileName))) {
+                r.Error=error!=""?error:last.StartsWith("Q_") || last==""?"未检测到完整的下载文件，请检查链接和代理。":last;
+                if(httpStatus!="" && r.Error.Contains("aria2c exited")) r.Error="HTTP "+httpStatus+"  ·  "+r.Error;
+                if(r.Error.Length>1600) r.Error=r.Error.Substring(0,1600);
+            }
+            return r;
+        }
+    }
+}
