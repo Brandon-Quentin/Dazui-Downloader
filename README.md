@@ -1,10 +1,10 @@
 <div align="center">
-  <img src="logo.png" width="76" height="76" alt="大嘴下载器标志">
+  <img src="logo.png" width="94" height="94" alt="大嘴下载器标志">
   <h1>大嘴下载器</h1>
-  <p><strong>遥遥领先</strong>　·　Windows 视频下载与归档工具</p>
+  <p><strong>遥遥领先</strong>　·　Windows 视频下载与归档工具　·　v1.1.0</p>
   <p>粘贴一批链接，逐项控制下载。再次粘贴同一链接时，自动将已有文件归到当天。</p>
   <p>
-    <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest"><strong>下载 Windows x64 版</strong></a>
+    <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Setup.exe"><strong>获取 Setup 安装程序</strong></a>
     &nbsp; · &nbsp; <a href="#quickstart">快速开始</a>
     &nbsp; · &nbsp; <a href="#sites">适用网站</a>
     &nbsp; · &nbsp; <a href="#build">从源码构建</a>
@@ -20,9 +20,11 @@
 
 适用于 **Windows 10 / 11 x64**，需要 .NET Framework 4.8。请将软件放在当前用户可写的目录中。
 
-1. 在 [Releases](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest) 下载 `Dazui-Downloader-win-x64.zip` 并完整解压。
-2. 进入解压目录，用 PowerShell 7 运行 `./setup.ps1`。脚本仅补齐缺少的文件，首次需从上游下载约 130 MB，校验 SHA-256 后再放入 `工具` 目录。如果系统限制脚本运行，可按下方说明手动准备。
-3. 双击 **大嘴下载器.exe**。按 **Ctrl + V** 粘贴一个或多个链接，点击单项「开始」或「全部开始」。
+1. [下载 Windows 安装程序](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Setup.exe)，双击运行 **Dazui-Downloader-Setup.exe**，选择独立目录。首次安装从 GitHub 下载约 130 MB 的组件，并在安装前校验 SHA-256。
+2. **从旧版升级**时，先退出程序，选中原来存放 `大嘴下载器.exe` 的目录。Setup 保留已有组件、队列、配置、历史和未完成分片，旧程序会存入同目录的 `历史版本`。
+3. 启动后按 **Ctrl + V** 粘贴链接。单条链接直接处理，多条链接先预检。按任务右侧「开始」，或选择「全部开始」。
+
+偏好便携版的用户也可以从 [Releases](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest) 获取 `Dazui-Downloader-win-x64.zip`。完整解压后用 PowerShell 7 运行 `./setup.ps1` 补齐缺少的组件，或按下方说明手动准备。
 
 <details>
 <summary><strong>手动准备组件</strong>　·　适用于离线迁移或无法运行脚本的环境</summary>
@@ -56,6 +58,25 @@
 
 网站可能改版，部分链接还受登录状态、地区或权限限制。YouTube 的完整解析可能需要额外的 JavaScript 运行环境，可按上游说明准备 Deno 并将 `deno.exe` 放在 `工具` 目录。此版本没有内置账号登录、Cookie 导入或 DRM 解密功能。
 
+## v1.1.0 更新
+
+| 功能 | 处理方式 |
+| --- | --- |
+| 导入预检 | 批量粘贴、拖入和导入 TXT 时列出新增、更新、重复、已下载、待找回和无效项。确认前不会因导入而移动文件 |
+| 完整性校验 | 对新下载的文件用 ffprobe 扫描媒体包，检查视频流、可用时长及已知的音轨和预期时长。校验通过后才写入下载历史和去重记录 |
+| 速度统计 | 以最近 10 秒报告的新增下载字节估算，首个样本作为基线，排除续传前的数据。极短的任务可能来不及显示速度 |
+| 自适应并发 | 在设置的上限内，遇到连续降速或频繁重试时下调并发，稳定后逐级恢复。调整在调度新任务时生效，已有任务继续运行 |
+| 找回文件 | 右键已完成任务，或在导入预检中点击「找回文件」。在下载目录内按大小和 SHA-256 寻找唯一匹配项，多个候选或没有指纹时可手动选择 |
+
+<details>
+<summary><strong>导入预检示例</strong>　·　确认前核对新增、重复和移动项</summary>
+
+![导入示意，全部为虚构链接](import.png)
+
+</details>
+
+旧记录会在首次启动后为仍在原位的文件补建指纹。建议等待处理完成再移动旧文件。自动搜索会跳过驱动器根目录和目录链接。文件缺失时不会按相似名称猜测。媒体包检查不能保证每帧都可解码。
+
 ## 任务管理
 
 | 操作 | 使用方式 |
@@ -71,7 +92,7 @@
 
 ![下载设置示意，展示按日期建目录、代理开关、并行任务及分片设置](settings.png)
 
-默认直连，使用高速模式、3 个并行任务和每项 16 个 HLS 分片。图示为可选的 32 分片设置。需要代理时可填写本机 HTTP 代理地址。建议保留证书校验。
+默认直连，启用自适应并发，使用高速模式、3 个并行任务和每项 16 个 HLS 分片。图示为可选的 32 分片设置。需要代理时可填写本机 HTTP 代理地址。建议保留证书校验。
 
 遇到速度波动，先以单任务、8 分片测量持续速度，再逐步增加并发。观察总吞吐和失败次数，单次峰值不能代表持续速度。
 
@@ -105,6 +126,14 @@
 ./setup.ps1
 ```
 
-构建脚本调用 SDK 中的 Roslyn 编译器，将 WPF 界面和图标嵌入根目录的 `大嘴下载器.exe`。界面与队列逻辑见 [Main.xaml](Main.xaml) 和 [Main.cs](Main.cs)，下载调度与子进程管理见 [Engine.cs](Engine.cs)，归档及重名处理见 [History.cs](History.cs)。
+构建会生成 `大嘴下载器.exe` 和 `Dazui-Downloader-Setup.exe`。Setup 内嵌同一版本的主程序，直接运行即可安装，无需另装 PowerShell 7。
+
+| 源码 | 内容 |
+| --- | --- |
+| [Main.xaml](Main.xaml) 和 [Main.cs](Main.cs) | 界面与任务调度 |
+| [Import.cs](Import.cs) 和 [History.cs](History.cs) | 导入预检、去重、文件找回与归档 |
+| [Engine.cs](Engine.cs) 和 [Transfer.cs](Transfer.cs) | 下载进程、流量统计、并发调节与校验 |
+| [Setup.cs](Setup.cs) 和 [Setup.xaml](Setup.xaml) | 安装程序 |
+| [Brand.xaml](Brand.xaml) 和 [Version.cs](Version.cs) | 图标线稿与版本信息 |
 
 请遵守来源网站的服务条款，仅下载自己拥有或已获得授权的内容。

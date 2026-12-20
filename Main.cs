@@ -39,8 +39,14 @@ namespace Qingzhou {
         double value;
         public string Speed {get;private set;}="";
         public string SpeedShort => Speed.Split('·')[0].Trim();
-        static readonly Regex Rate=new Regex(@"(\d+(?:\.\d+)?)\s*([KMGT]?)i?B/s",RegexOptions.IgnoreCase);
-        public double BytesPerSecond {get;private set;}
+        public Transfer Meter {get;set;}
+        public double BytesPerSecond => Meter?.Rate??0;
+        public void RefreshSpeed(){
+            if(State!="下载中" || Meter==null || Meter.Processing || (Speed!="下载中" && !Speed.Contains("/s")))return;
+            Speed=Meter.Describe(value);
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs("Speed"));
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs("SpeedShort"));
+        }
         public GridLength Fill => new GridLength(Math.Max(value,0),GridUnitType.Star);
         public GridLength Rest => new GridLength(100-Math.Max(value,0),GridUnitType.Star);
         public string Percent => value<0?"—":value.ToString("0.#")+"%";
@@ -54,10 +60,7 @@ namespace Qingzhou {
             if(!string.IsNullOrWhiteSpace(title)) Data.Title=title;
             value=double.IsNaN(percent)?-1:Math.Max(-1,Math.Min(percent,100)); Speed=speed;
             if(value>=0 && value<100) Data.LastPercent=value;
-            var match=Rate.Match(speed);
-            BytesPerSecond=match.Success && double.TryParse(match.Groups[1].Value,System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture,out var v)
-                ?v*Math.Pow(1024," KMGT".IndexOf(match.Groups[2].Value.ToUpperInvariant(),StringComparison.Ordinal)):0;
+            if(speed=="下载中" && Meter!=null && Meter.Rate>0)Speed=Meter.Describe(value);
             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(""));
         }
         public void Set(string state,string message=null) {
@@ -78,6 +81,7 @@ namespace Qingzhou {
         readonly Dictionary<Row,CancellationTokenSource> active=new Dictionary<Row,CancellationTokenSource>();
         readonly List<Row> pending=new List<Row>();
         bool Busy => active.Count>0 || pending.Count>0;
+        readonly Scheduler scheduler=new Scheduler();
         bool pausingAll;
         int done, skipped, failed;
         bool closing, savingFailed;
@@ -106,6 +110,7 @@ namespace Qingzhou {
         void Warn(string message) => MessageBox.Show(win,message,"大嘴下载器",MessageBoxButton.OK,MessageBoxImage.Warning);
         public static string Reason(string error) {
             string s=(error??"").ToLowerInvariant();
+            if(s.Contains("完整性校验"))return "文件校验失败，点击查看原因";
             if(s.Contains("http 474") || s.Contains("http error 474")) return "服务器拒绝了媒体请求（474）";
             if(s.Contains("aria2c exited with code 22") && !s.Contains("http ")) return "服务器响应异常，点击右侧重试";
             if(s.Contains("proxy")) return "请检查代理是否已启动或关闭代理";
@@ -136,26 +141,47 @@ namespace Qingzhou {
 #endif
         void Init() {
             config=Files.Read<Config>(Files.Settings);
-            bool repaired=false;
+            scheduler.Reset(config);
+            var legacyFiles=new List<Row>();
             foreach(var j in Files.Read<List<Job>>(Files.Queue)) {
                 if(j.State=="下载中" || j.State=="暂停中" || j.State=="排队中") j.State="已暂停";
-                // Older versions could confuse a resumed fragment with a skipped video.
-                if(j.State=="已跳过" && Regex.IsMatch(j.WorkTag??"", @"^qz-[a-f0-9]{12}-$") &&
-                   !string.IsNullOrEmpty(j.FileName) && Path.GetFileName(j.FileName).StartsWith(j.WorkTag,StringComparison.Ordinal)
-                   && File.Exists(Files.Absolute(j.FileName)) && new FileInfo(Files.Absolute(j.FileName)).Length>0) {
-                    j.State="已完成";repaired=true;
-                }
                 if(string.IsNullOrEmpty(j.AddedDay)) {
                     var legacy=Regex.Match(j.Folder??"", @"(?:^|\\)(\d{8})(?:\\1)?$");
                     j.AddedDay=legacy.Success?legacy.Groups[1].Value:File.GetLastWriteTime(Files.Queue).ToString("yyyyMMdd");
                     if((j.State=="待下载" || j.State=="失败") && legacy.Success) j.Folder=null;
                 }
-                rows.Add(new Row(j));
+                var row=new Row(j);
+                rows.Add(row);
+                if(j.State=="已跳过" && Regex.IsMatch(j.WorkTag??"", @"^qz-[a-f0-9]{12}-$") &&
+                    !string.IsNullOrEmpty(j.FileName) && Path.GetFileName(j.FileName).StartsWith(j.WorkTag,StringComparison.Ordinal)
+                    && File.Exists(Files.Absolute(j.FileName)))legacyFiles.Add(row);
             }
             history.Load(rows.Select(r=>r.Data));
-            if(repaired)Files.Save(Files.Queue,rows.Select(r=>r.Data).ToList());
+            
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 win=(Window)XamlReader.Load(stream);
+            using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png"))
+                Get<Image>("Brand").Source=System.Windows.Media.Imaging.BitmapFrame.Create(stream,
+                    System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            win.Loaded+=async(s,e)=>{
+                try{
+                    foreach(var r in legacyFiles){
+                        string name=r.Data.FileName;
+                        try{
+                            var hash=await Task.Run(()=>Media.Verify(Files.Absolute(name),0,false,lifetime.Token));
+                            if(!rows.Contains(r) || r.State!="已跳过" || name!=r.Data.FileName)continue;
+                            history.Remember(r.Data,true,hash);r.Set("已完成");
+                        }catch(OperationCanceledException){return;}
+                        catch(Exception ex){
+                            if(!rows.Contains(r) || r.State!="已跳过")continue;
+                            r.Data.WorkTag=null;r.Data.Folder=null;r.Data.RetryUnverified=true;r.Set("失败","校验未通过，原文件已保留。"+ex.Message);
+                        }
+                        SaveQueue();Update();
+                    }
+                    await history.FingerprintLegacy(lifetime.Token);
+                }catch(OperationCanceledException){}
+                catch(Exception ex){Tell("历史检查未完成，"+ex.Message,true);}
+            };
             win.SourceInitialized+=(s,e)=>{
                 int round=2;
                 DwmSetWindowAttribute(new WindowInteropHelper(win).Handle,33,ref round,sizeof(int));
@@ -190,7 +216,7 @@ namespace Qingzhou {
             };
             Click("Exit",win.Close);
             win.Closing+=OnClosing;
-            win.Closed+=(s,e)=>{clipboard.Stop();refresh.Stop();meter.Stop();};
+            win.Closed+=(s,e)=>{lifetime.Cancel();clipboard.Stop();refresh.Stop();meter.Stop();};
             Click("Paste",()=>Paste(false));
             Click("Import",Import);
             Click("Add",()=>{if(string.IsNullOrWhiteSpace(Input.Text)) Paste(false); else AddTyped();});
@@ -200,7 +226,7 @@ namespace Qingzhou {
             DataObject.AddPastingHandler(Input,(s,e)=>{
                 if(!e.DataObject.GetDataPresent(DataFormats.UnicodeText))return;
                 string content=e.DataObject.GetData(DataFormats.UnicodeText) as string;
-                if(!Links.Parse(content).Any())return;
+                if(!Links.Parse(content).Any() && !(content??"").Contains("\n"))return;
                 e.CancelCommand();
                 Add(content);
             });
@@ -222,12 +248,14 @@ namespace Qingzhou {
             clipboard.Tick+=(s,e)=>{
                 uint n=GetClipboardSequenceNumber();
                 if(n==lastClipboard || n==0) return;
-                if(!Modal && !Paste(true)) return;
+                if(Modal || !Paste(true))return;
                 lastClipboard=n;
             };
             Click("OpenDir",()=>OpenFolder(config.Destination()));
             Click("Start",()=>{
-                if(!string.IsNullOrWhiteSpace(Input.Text) && !AddTyped()) return;
+                if(!string.IsNullOrWhiteSpace(Input.Text) && !AddTyped()){
+                    if(previewItems!=null){afterStart=true;RenderImport();}return;
+                }
                 tabs[0].IsChecked=true;
                 Enqueue(rows.Where(x=>x.State=="待下载" || x.State=="已暂停"));
             });
@@ -265,7 +293,16 @@ namespace Qingzhou {
                 e.Handled=true;
             };
             SetupDialogs();
-            meter.Tick+=(s,e)=>UpdateSpeed();
+            SetupImport();
+            meter.Tick+=(s,e)=>{
+                double rate=0;int retries=0;bool measuring=false;
+                foreach(var r in active.Keys){
+                    rate+=r.Meter.Sample();retries+=r.Meter.TakeErrors();
+                    measuring|=!r.Meter.Processing && r.Meter.Total>0;
+                    r.RefreshSpeed();
+                }
+                if(scheduler.Tick(rate,retries,measuring))Pump();else UpdateSpeed();
+            };
             refresh.Tick+=(s,e)=>UpdatePath();
             refresh.Start();
             UpdatePath(); Update();
@@ -273,11 +310,11 @@ namespace Qingzhou {
         }
         void UpdateSpeed() {
             if(!Busy){
-                Label("TotalRate").Text=config.Turbo?$"高速模式   {config.Workers()} 任务 × {config.Threads()} 分片":"标准模式";
+                Label("TotalRate").Text=config.Turbo?$"{(scheduler.Auto?"自适应":"高速模式")}   {config.Workers()} 任务 × {config.Threads()} 分片":"标准模式";
                 return;
             }
             double rate=rows.Where(x=>x.Tab==2).Sum(x=>x.BytesPerSecond);
-            Label("TotalRate").Text=rate>=1048576?$"总速度  {rate/1048576:0.00} MiB/s":$"总速度  {rate/1024:0} KiB/s";
+            Label("TotalRate").Text=(scheduler.Auto?$"自适应 {scheduler.Slots} × {scheduler.Threads}    ":"")+"总速度  "+Transfer.Format(rate);
         }
         void Update() {
             view.Refresh();
@@ -334,7 +371,7 @@ namespace Qingzhou {
             if(dlg.ShowDialog(win)==true) ImportFiles(dlg.FileNames);
         }
         void ImportFiles(string[] paths) {
-            try {Add(string.Join("\n",paths.Select(Links.TextFile)));}
+            try {Add(string.Join("\n",paths.Select(Links.TextFile)),false,null,true);}
             catch(Exception ex){Warn("导入失败\n"+ex.Message);}
         }
         bool AddTyped() {
@@ -342,7 +379,8 @@ namespace Qingzhou {
             if(ok)Input.Clear();
             return ok;
         }
-        bool Add(string text,bool silent=false,string date=null) {
+        bool Add(string text,bool silent=false,string date=null,bool preview=false,bool confirmed=false) {
+            if(!confirmed && Review(text,date??Config.Today,preview,silent))return false;
             string day=date??Config.Today;
             string folder=config.Destination(day);
             var lookup=rows.GroupBy(r=>History.Key(r.Url)).ToDictionary(g=>g.Key,g=>g.First());
@@ -422,6 +460,7 @@ namespace Qingzhou {
                 item.Click+=(s,e)=>{if(rows.Contains(r))click();};
                 menu.Items.Add(item);
             }
+            if(r.Done && history.Find(r.Url)!=null)Option("找回历史文件","\uE721",()=>RecoverFromRow(r));
             if(!r.Done) {
                 string before=r.State;
                 Option(r.Tip,r.Icon,()=>{if(r.State==before)Act(r);},r.ActionEnabled && !pausingAll);
@@ -450,18 +489,19 @@ namespace Qingzhou {
             if(pausingAll || closing)return;
             var list=selection.Where(r=>rows.Contains(r) && r.CanStart).Distinct().ToList();
             if(list.Count==0){Tell("没有新的待下载任务");return;}
-            if(!Busy)done=skipped=failed=0;
+            if(!Busy){done=skipped=failed=0;scheduler.Reset(config);}
             foreach(var r in list)r.Set("排队中");
             if(priority)pending.InsertRange(0,list);else pending.AddRange(list);
             Pump();
             if(priority && pending.Contains(list[0]))Tell("并行任务已满，此任务将在下一个空位开始");
         }
         void Pump() {
-            while(!pausingAll && !closing && active.Count<config.Workers() && pending.Count>0){
+            while(!pausingAll && !closing && active.Count<scheduler.Slots && pending.Count>0){
                 var r=pending[0];pending.RemoveAt(0);
                 if(!rows.Contains(r) || r.State!="排队中")continue;
                 var source=new CancellationTokenSource();
                 active.Add(r,source);
+                r.Meter=new Transfer{Threads=scheduler.Threads};
                 r.Set("下载中");
                 RunOne(r,source);
             }
@@ -498,19 +538,28 @@ namespace Qingzhou {
                     if(!token.IsCancellationRequested && active.TryGetValue(r,out var current) && current==source)
                         r.Progress(p<=0 && r.Data.LastPercent>0?r.Data.LastPercent:p,info,title);
                 }));
-                var result=await Task.Run(()=>Engine.Run(config,r.Url,dest,r.Data.WorkTag,token,progress));
+                var result=await Task.Run(()=>Engine.Run(config,r.Url,dest,r.Data.WorkTag,token,progress,r.Meter,r.Data.RetryUnverified));
                 if(result.Title!=null)r.Data.Title=result.Title;
                 if(result.Error==null && !result.Skipped)
                     result.FileName=Engine.Publish(result.FileName,r.Data.WorkTag);
                 if(!string.IsNullOrEmpty(result.FileName))r.Data.FileName=Files.Portable(result.FileName);
-                if(result.Error!=null){r.Set("失败",result.Error);failed++;}
+                if(result.Error!=null){
+                    if(result.Error.Contains("校验") && !string.IsNullOrEmpty(r.Data.WorkTag)){
+                        r.Data.WorkTag=null;r.Data.Folder=null;r.Data.RetryUnverified=true;
+                    }
+                    r.Set("失败",result.Error);failed++;
+                }
                 else if(result.Skipped){r.Set("已跳过");skipped++;}
-                else {history.Remember(r.Data);r.Set("已完成");done++;}
+                else {
+                    history.Remember(r.Data,true,result.Digest,result.ArchiveId);r.Data.RetryUnverified=false;
+                    r.Set("已完成");done++;
+                    try{history.CommitIds();}catch(Exception ex){Warn("下载历史已保存，去重记录将在下次启动时重试。\n"+ex.Message);}
+                }
             } catch(Exception ex) {
                 if(token.IsCancellationRequested)r.Set("已暂停");
                 else {r.Set("失败",ex.Message);failed++;}
             } finally {
-                active.Remove(r);source.Dispose();
+                active.Remove(r);source.Dispose();r.Meter=null;
                 bool wasPaused=pausingAll;
                 if(active.Count==0)pausingAll=false;
                 Pump();
@@ -538,19 +587,20 @@ namespace Qingzhou {
             try {
                 if(r.Data.FileName!=null && File.Exists(Files.Absolute(r.Data.FileName))) {
                     Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,\""+Files.Absolute(r.Data.FileName)+"\""){UseShellExecute=false});
-                } else if(r.State=="已跳过") Details(r);
+                } else if(history.Find(r.Url)!=null)RecoverFromRow(r);
+                else if(r.State=="已跳过") Details(r);
                 else if(r.Data.Folder!=null && Directory.Exists(Files.Absolute(r.Data.Folder))) OpenFolder(Files.Absolute(r.Data.Folder));
                 else Tell("文件不存在或已被移动",true);
             } catch(Exception ex) {Warn(ex.Message);}
         }
-        void CloseModal() {Show("Overlay",false);detail=null;SetMainEnabled(true);}
+        void CloseModal() {ClearImport();Show("Overlay",false);detail=null;SetMainEnabled(true);}
         void SetMainEnabled(bool value) {
             var root=Get<Grid>("Root");
             root.Children[0].IsEnabled=root.Children[1].IsEnabled=value;
         }
         void OpenModal(bool settings) {
             SetMainEnabled(false);
-            Label("ModalTitle").Text=settings?"下载设置":"任务详情";
+            Label("ModalTitle").Text=settings?"下载设置    v"+Release.Version:"任务详情";
             Show("ConfigBody",settings);Show("InfoBody",!settings);Show("Overlay",true);
             Btn("Dismiss").Focus();
         }
@@ -589,7 +639,7 @@ namespace Qingzhou {
                     Directory.CreateDirectory(Files.Absolute(c.Folder));
                     Files.Save(Files.Settings,c);
                     bool change=c.Folder!=config.Folder || c.Daily!=config.Daily;
-                    config=c;
+                    config=c;scheduler.Reset(c);
                     if(change) foreach(var r in rows.Where(x=>x.Tab==4 || x.Tab==1 || x.Tab==5)) r.Data.Folder=null;
                     SaveQueue(); UpdatePath(); UpdateSpeed(); CloseModal(); Tell("设置已保存");
                 }catch(Exception ex){Warn("无法保存设置\n"+ex.Message);}
@@ -618,7 +668,7 @@ namespace Qingzhou {
                 throw new InvalidDataException("请填写有效的文件夹路径。");
             return new Config {Folder=Files.Portable(folder),Daily=Check("Daily").IsChecked==true,
                 UseProxy=Check("ProxyOn").IsChecked==true,Proxy=Box("ProxyBox").Text.Trim(),
-                Turbo=Check("Turbo").IsChecked==true,Parallel=Get<ComboBox>("Workers").SelectedIndex+1,
+                Adaptive=Check("Adaptive").IsChecked==true,Turbo=Check("Turbo").IsChecked==true,Parallel=Get<ComboBox>("Workers").SelectedIndex+1,
                 Fragments=Get<ComboBox>("Fragments").SelectedItem is ComboBoxItem chosen ? int.Parse(chosen.Content.ToString()):16,
                 Safari=Check("Safari").IsChecked==true, SkipCheck=Check("SkipCheck").IsChecked==true};
         }
@@ -629,6 +679,7 @@ namespace Qingzhou {
             } catch {Label("Preview").Text="请输入有效的文件夹路径";}
         }
         void Fill(Config c) {
+            Check("Adaptive").IsChecked=c.Adaptive;
             Check("Turbo").IsChecked=c.Turbo;
             Get<ComboBox>("Workers").SelectedIndex=Math.Max(0,Math.Min(5,c.Parallel-1));
             var index=Array.IndexOf(new[]{8,12,16,24,32},c.Fragments);

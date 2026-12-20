@@ -68,6 +68,7 @@ namespace Qingzhou {
         public bool Safari {get;set;} = true;
         public bool SkipCheck {get;set;}
         public bool Turbo {get;set;}=true;
+        public bool Adaptive {get;set;}=true;
         public int Parallel {get;set;}=3;
         public int Fragments {get;set;}=16;
         public int Workers() => Turbo?Math.Min(6,Math.Max(1,Parallel)):1;
@@ -81,6 +82,7 @@ namespace Qingzhou {
     }
 
     public class Job {
+        public bool RetryUnverified {get;set;}
         public double LastPercent {get;set;}
         public string WorkTag {get;set;}
         public string AddedDay {get;set;}
@@ -152,7 +154,9 @@ namespace Qingzhou {
 
     internal class Result {
         public bool Skipped;
-        public string FileName,Error,Title;
+        public string FileName,Error,Title,Digest,ArchiveId;
+        public double Duration;
+        public bool Audio;
         public int ExitCode;
     }
 
@@ -170,21 +174,23 @@ namespace Qingzhou {
                 return "b[protocol^=m3u8]/bv[protocol^=m3u8]+ba[protocol^=m3u8]/"+original;
             return original;
         }
-        static ProcessStartInfo StartInfo(Config c,string folder,string temp,string url,string tag) {
-            string aria="aria2c:-x 16 -s 16 -k 1M --file-allocation=none";
+        static ProcessStartInfo StartInfo(Config c,string folder,string temp,string url,string tag,int threads) {
+            int connections=Math.Min(16,threads);
+            string aria=$"aria2c:-x {connections} -s {connections} -k 1M --file-allocation=none --human-readable=false --summary-interval=1 --show-console-readout=true";
             if(c.SkipCheck) aria+=" --check-certificate=false";
             var args = new List<string> {
                 "--ignore-config","--no-update","--no-cache-dir","--proxy", c.UseProxy ? c.Proxy : "",
                 "-f",FormatFor(url),"--merge-output-format","mp4",
                 "-o", Path.Combine(folder.Replace("%","%%"),tag+"%(title).150B.%(ext)s"),
-                "--windows-filenames","--trim-filenames","200","--no-overwrites","--download-archive",Files.Archive,
-                "--concurrent-fragments",c.Threads().ToString(CultureInfo.InvariantCulture),"--downloader","m3u8:native","--downloader","http,dash:aria2c",
+                "--windows-filenames","--trim-filenames","200","--no-overwrites","--download-archive",Path.Combine(temp,"pending.txt"),
+                "--concurrent-fragments",threads.ToString(CultureInfo.InvariantCulture),"--downloader","m3u8:native","--downloader","http,dash:aria2c",
                 "--downloader-args",aria,"--retries","10","--fragment-retries","20","--file-access-retries","5",
                 "--retry-sleep","fragment:exp=2:60","--sleep-requests",c.Turbo?"0.5":"2",
-                "--socket-timeout","30","--ignore-errors",
+                "--socket-timeout","30","--abort-on-unavailable-fragments","--abort-on-error","--no-playlist",
                 "--ffmpeg-location",Files.Tools,"--encoding","utf-8","--no-color","--newline",
+                "--print","before_dl:Q_EXPECT:%(duration)s|%(acodec)s",
                 "--print","before_dl:Q_TITLE:%(title)j","--print","after_move:Q_FILE:%(filepath)j",
-                "--progress-template","download:Q_STAT:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
+                "--progress-template","download:Q_STAT:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.status)s|%(info.format_id)s",
                 "--progress-delta","0.4","--no-simulate","--no-quiet","--progress","-a","-"
             };
             if(!c.Turbo) args.AddRange(new[]{"--sleep-interval","3","--max-sleep-interval","10"});
@@ -203,15 +209,35 @@ namespace Qingzhou {
             return info;
         }
 
-        static readonly Regex Aria=new Regex(@"\((\d+)%\).*?(?:DL:([^\s\]]+))",RegexOptions.Compiled);
         static string Unquote(string s) {try{return Files.Json().Deserialize<string>(s);}catch{return s;}}
         public static Result Run(Config config,string url,string destination,string tag,CancellationToken cancel,
-                                 Action<string,double,string> report) {
+                                 Action<string,double,string> report,Transfer meter,bool retryUnverified=false) {
             if(!string.IsNullOrEmpty(tag) && !Regex.IsMatch(tag,@"^qz-[a-f0-9]{12}-$"))
                 throw new InvalidDataException("任务标识无效");
             string temp=Path.Combine(Files.Temp,"qz-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temp);
-            try { return Download(config,url,destination,cancel,report,temp,tag); }
+            try {
+                string archive=Path.Combine(temp,"pending.txt");
+                if(retryUnverified)File.WriteAllText(archive,"");
+                else using(var input=new FileStream(Files.Archive,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+                    using(var output=File.Create(archive))input.CopyTo(output);
+                long offset=new FileInfo(archive).Length;
+                var r=Download(config,url,destination,cancel,report,temp,tag,meter);
+                meter.FinishStream();
+                if(r.Error==null && !r.Skipped) {
+                    report(null,100,"正在校验");
+                    try {
+                        r.Digest=Media.Verify(r.FileName,r.Duration,r.Audio,cancel);
+                        using(var input=File.OpenRead(archive)){
+                            input.Seek(offset,SeekOrigin.Begin);
+                            using(var reader=new StreamReader(input))r.ArchiveId=reader.ReadToEnd().Trim();
+                        }
+                        if(r.ArchiveId.Contains("\n") || r.ArchiveId.Contains("\r"))throw new InvalidDataException("请使用单条视频链接。");
+                    } catch(OperationCanceledException){throw;}
+                    catch(Exception ex){r.Error="完整性校验未通过，原文件已保留。"+ex.Message;}
+                }
+                return r;
+            }
             finally { Files.CleanTemp(temp); }
         }
         // Called on the UI thread, once the worker has exited. Existing partial
@@ -230,7 +256,7 @@ namespace Qingzhou {
             catch(UnauthorizedAccessException){return path;}
         }
         static Result Download(Config config,string url,string destination,CancellationToken cancel,
-                                 Action<string,double,string> report,string temp,string tag) {
+                                 Action<string,double,string> report,string temp,string tag,Transfer meter) {
             var r=new Result();
             string last="", error="", httpStatus="";
             object gate=new object();
@@ -243,18 +269,23 @@ namespace Qingzhou {
                         var status=Regex.Match(s,@"(?:\bstatus=|HTTP Error )([45]\d\d)\b");
                         if(status.Success)httpStatus=status.Groups[1].Value;
                     }
-                    if (s.StartsWith("Q_TITLE:")) {
+                    if(s.IndexOf("retrying",StringComparison.OrdinalIgnoreCase)>=0 || s.Contains("HTTP Error 429"))meter.Retry();
+                    if(s.StartsWith("Q_EXPECT:")){
+                        string[] meta=s.Substring(9).Split('|');
+                        double.TryParse(meta[0],NumberStyles.Float,CultureInfo.InvariantCulture,out r.Duration);
+                        r.Audio=meta.Length>1 && meta[1]!="none" && meta[1]!="NA" && meta[1]!="";
+                    } else if (s.StartsWith("Q_TITLE:")) {
                         r.Title=Unquote(s.Substring(8)); report(r.Title,0,"准备下载");
                     } else if (s.StartsWith("Q_FILE:")) {
                         r.FileName=Unquote(s.Substring(7));
                     } else if (s.StartsWith("Q_STAT:")) {
                         string[] p=s.Substring(7).Split('|');
                         double percent;
-                        if(p.Length==3 && double.TryParse(p[0].Trim().TrimEnd('%'),NumberStyles.Float,CultureInfo.InvariantCulture,out percent)) {
-                            var speed=p[1].Trim();
-                            var eta=p[2].Trim();
-                            report(null,percent,percent>=100?"正在处理":speed+(eta.Contains(":")?"  ·  剩余 "+eta:""));
-                        } else report(null,-1,"下载中");
+                        if(p.Length==4 && double.TryParse(p[0].Trim().TrimEnd('%'),NumberStyles.Float,CultureInfo.InvariantCulture,out percent)) {
+                            if(p[2]=="downloading" && long.TryParse(p[1],out long bytes) && bytes>0)meter.Add("native:"+p[3],bytes);
+                            if(p[2]=="finished")meter.FinishStream();
+                            report(null,percent,percent>=100?"正在处理":"下载中");
+                        }
                     } else if(s.Contains("has already been recorded in the archive") ||
                               (s.Contains("has already been downloaded") && !s.Contains(".part-Frag"))) {
                         r.Skipped=true;
@@ -267,15 +298,14 @@ namespace Qingzhou {
                     } else if(s.Contains("[download] Destination:")) {
                         report(null,-1,"正在下载");
                     } else if(s.Contains("DL:")) {
-                        var m=Aria.Match(s);
-                        if(m.Success) report(null,double.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture),m.Groups[2].Value+"/s");
+                        if(meter.ParseAria(s,out var progress))report(null,progress,"下载中");
                     }
                 }
             };
             cancel.ThrowIfCancellationRequested();
             Directory.CreateDirectory(destination);
             using(var group=new ProcessGroup())
-            using(var p=new Process {StartInfo=StartInfo(config,destination,temp,url,tag)}) {
+            using(var p=new Process {StartInfo=StartInfo(config,destination,temp,url,tag,meter.Threads)}) {
                 p.OutputDataReceived+=parse; p.ErrorDataReceived+=parse;
                 p.Start(); group.Attach(p);
                 using(cancel.Register(group.Dispose)) {
@@ -289,7 +319,7 @@ namespace Qingzhou {
                     r.ExitCode=p.ExitCode;
                 }
             }
-            if(r.ExitCode!=0 || !File.Exists(r.FileName))cancel.ThrowIfCancellationRequested();
+            cancel.ThrowIfCancellationRequested();
             // A cached fragment is not a skipped video. An after_move event for
             // this job's own tagged file confirms a full output was produced.
             if(r.Skipped && r.ExitCode==0 && !string.IsNullOrEmpty(tag) && File.Exists(r.FileName)

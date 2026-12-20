@@ -1,0 +1,43 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="570" Height="452"
+ Title="大嘴下载器" WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize" UseLayoutRounding="True"
+ FontFamily="Microsoft YaHei UI" FontSize="14" Background="#FAFBF9" Foreground="#19221D">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Background" Value="#EBEFEA"/>
+   <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Height" Value="40"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border CornerRadius="12" Background="{TemplateBinding Background}" Padding="18,0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.78"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+    </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <StackPanel>
+  <Border Background="#171D19" Padding="28,23">
+   <DockPanel><Image Name="Brand" Width="62" Height="62" Margin="0,0,18,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <StackPanel VerticalAlignment="Center">
+     <TextBlock Foreground="White" FontSize="23" FontWeight="Bold">大嘴下载器<Run Text="   遥遥领先" FontStyle="Italic" FontSize="16" Foreground="#C2FF65"/></TextBlock>
+     <TextBlock Name="Build" Foreground="#BFD0C4" Margin="0,6,0,0" FontSize="13"/>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+  <StackPanel Margin="28,21,28,0">
+   <TextBlock FontWeight="SemiBold" Text="安装位置"/>
+   <DockPanel Margin="0,10,0,9">
+    <Button Name="Browse" Content="浏览" DockPanel.Dock="Right" Margin="9,0,0,0"/>
+    <Border CornerRadius="11" BorderThickness="1" BorderBrush="#D4DCD5" Background="White">
+     <TextBox Name="Directory" Padding="10,0" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0"/>
+    </Border>
+   </DockPanel>
+   <TextBlock TextWrapping="Wrap" Foreground="#627267" FontSize="13" LineHeight="22"
+    Text="首次安装从 GitHub 获取约 130 MB 的组件并校验。升级请选择原软件目录，已有组件、任务、历史和下载文件都会保留。"/>
+   <ProgressBar Name="Progress" Maximum="100" Height="6" Foreground="#7BB52B" Background="#E4EDE1" BorderThickness="0" Margin="0,18,0,9"/>
+   <TextBlock Name="State" Foreground="#456049" FontSize="12" Text="准备就绪" TextTrimming="CharacterEllipsis"/>
+   <DockPanel Margin="0,23,0,0">
+    <CheckBox Name="Run" VerticalAlignment="Center" VerticalContentAlignment="Center" Content="安装后启动大嘴下载器" IsChecked="True"/>
+    <Button Name="Install" Background="#B9F955" Content="开始安装" HorizontalAlignment="Right" Width="126" Height="44"/>
+   </DockPanel>
+  </StackPanel>
+ </StackPanel>
+</Window>

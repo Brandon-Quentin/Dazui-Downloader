@@ -203,16 +203,7 @@
       <Grid Margin="31,0,31,0">
         <Grid.RowDefinitions><RowDefinition Height="75"/><RowDefinition Height="60"/><RowDefinition Height="45"/></Grid.RowDefinitions>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,0,0" HorizontalAlignment="Left">
-          <Viewbox Name="Mark" Width="41" Height="41">
-            <Canvas Width="64" Height="64" ClipToBounds="True">
-              <Rectangle Width="64" Height="64" RadiusX="18" RadiusY="18" Fill="#BDFF55"/>
-              <Path Fill="#131915" Data="M9,28 Q32,37 55,28 C54,46 44,55 32,55 C20,55 10,46 9,28Z"/>
-              <Path Fill="#FAFFF4" Data="M14,33 Q32,39.5 50,33 Q49,37 47,39 Q32,44 17,39 Q15,37 14,33Z"/>
-              <Path Fill="#BAFA53" Data="M24,49 Q32,43 40,49 Q32,53 24,49Z"/>
-              <Path Fill="#131915" Data="M28,7 H36 V17 H43 L32,28 21,17 H28Z"/>
-              <Path Stroke="#131915" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M13,19 L17,21 M47,21 L51,19"/>
-            </Canvas>
-          </Viewbox>
+          <Image Name="Brand" Width="48" Height="48" RenderOptions.BitmapScalingMode="HighQuality"/>
           <TextBlock Text="大嘴下载器" FontSize="22" FontWeight="Bold" Foreground="#FCFEFD" VerticalAlignment="Center" Margin="13,0,0,0"/>
           <Border Width="1" Height="18" Background="#435149" Margin="17,2,17,0"/>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,3,0,0">
@@ -251,7 +242,7 @@
           <Path Stroke="#A6B4AB" StrokeThickness="1.3" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,9,0" Data="M1,3 Q1,2 2,2 L6,2 L8.5,4 H15 Q16,4 16,5 V13 Q16,14 15,14 H2 Q1,14 1,13 Z M1,6 H16"/>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
             <Path Stroke="#BDF95E" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Data="M0,11 L4,6 7.5,10 14,2 M9,2 H14 V7"/>
-            <TextBlock Name="TotalRate" Margin="9,0,0,0" Foreground="#DEECD7" FontSize="13" VerticalAlignment="Center" ToolTip="运行时显示各任务报告的合计下载速度"/>
+            <TextBlock Name="TotalRate" Margin="9,0,0,0" Foreground="#DEECD7" FontSize="13" VerticalAlignment="Center" ToolTip="按最近 10 秒新增字节估算。自适应数字为新任务的并发上限与分片数。"/>
           </StackPanel>
           <TextBlock Name="Dir" Foreground="#AEBEB6" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="390"/>
           <Button Name="ChangeDir" Style="{StaticResource Quiet}" Content="更改" Foreground="#DEE6E1" FontSize="12" Margin="6,0,0,0"/>
@@ -345,14 +336,7 @@
           </DataTemplate></ListBox.ItemTemplate>
         </ListBox>
         <StackPanel Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
-          <Viewbox Width="62" Height="62"><Canvas Width="64" Height="64" ClipToBounds="True">
-              <Rectangle Width="64" Height="64" RadiusX="18" RadiusY="18" Fill="#BDFF55"/>
-              <Path Fill="#131915" Data="M9,28 Q32,37 55,28 C54,46 44,55 32,55 C20,55 10,46 9,28Z"/>
-              <Path Fill="#FAFFF4" Data="M14,33 Q32,39.5 50,33 Q49,37 47,39 Q32,44 17,39 Q15,37 14,33Z"/>
-              <Path Fill="#BAFA53" Data="M24,49 Q32,43 40,49 Q32,53 24,49Z"/>
-              <Path Fill="#131915" Data="M28,7 H36 V17 H43 L32,28 21,17 H28Z"/>
-              <Path Stroke="#131915" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M13,19 L17,21 M47,21 L51,19"/>
-            </Canvas></Viewbox>
+          <Image Source="{Binding Source,ElementName=Brand}" Width="64" Height="64" RenderOptions.BitmapScalingMode="HighQuality"/>
           <TextBlock Name="EmptyLine" Text="还没有下载任务" FontSize="17" FontWeight="SemiBold" Foreground="#29332D" HorizontalAlignment="Center" Margin="0,15,0,0"/>
           <TextBlock Name="EmptyHelp" Text="按 Ctrl + V 粘贴链接，单独开始或全部开始" Foreground="#79857F" FontSize="13" HorizontalAlignment="Center" Margin="0,8,0,0"/>
         </StackPanel>
@@ -390,12 +374,12 @@
               <DockPanel LastChildFill="False">
                 <CheckBox Name="Turbo" Content="高速模式" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#233822"/>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="{Binding IsChecked,ElementName=Turbo}">
-                  <TextBlock VerticalAlignment="Center" Text="同时下载" FontSize="13" Margin="0,0,8,0"/>
+                  <TextBlock VerticalAlignment="Center" Text="并行上限" FontSize="13" Margin="0,0,8,0"/>
                   <ComboBox Name="Workers" Width="60" Height="32" VerticalContentAlignment="Center" SelectedIndex="2" ToolTip="同时下载的视频数">
                     <ComboBoxItem Content="1"/><ComboBoxItem Content="2"/><ComboBoxItem Content="3"/>
                     <ComboBoxItem Content="4"/><ComboBoxItem Content="5"/><ComboBoxItem Content="6"/>
                   </ComboBox>
-                  <TextBlock VerticalAlignment="Center" Text="每项分片" FontSize="13" Margin="16,0,8,0"/>
+                  <TextBlock VerticalAlignment="Center" Text="分片上限" FontSize="13" Margin="16,0,8,0"/>
                   <ComboBox Name="Fragments" Width="64" Height="32" VerticalContentAlignment="Center" SelectedIndex="2" ToolTip="单个 HLS 视频的并发分片上限">
                     <ComboBoxItem Content="8"/><ComboBoxItem Content="12"/><ComboBoxItem Content="16"/>
                     <ComboBoxItem Content="24"/><ComboBoxItem Content="32"/>
@@ -403,14 +387,39 @@
                 </StackPanel>
               </DockPanel>
             </Border>
+            <CheckBox Name="Adaptive" Content="自适应并发，按速度和重试情况调节新任务" Margin="0,15,0,0" IsEnabled="{Binding IsChecked,ElementName=Turbo}"/>
             <CheckBox Name="Safari" Content="模拟 Safari 浏览器" Margin="0,15,0,0"/>
             <CheckBox Name="SkipCheck" Content="跳过 aria2c 证书校验（会降低连接安全性）" Margin="0,15,0,16"/>
-            <Border Background="#F3F5F2" CornerRadius="15" Padding="14,12">
+            <Border Background="#F3F5F2" CornerRadius="15" Padding="12,8">
               <TextBlock Foreground="#596660" FontSize="12" TextWrapping="Wrap" LineHeight="21" Text="重复粘贴时，已下载的视频会自动移到当天目录，无需重新下载。&#x0a;清除已完成任务后，数据\下载历史.json 仍会保留。"/>
             </Border>
-            <DockPanel Margin="0,22,0,0">
+            <DockPanel Margin="0,14,0,0">
               <Button Name="Defaults" Content="恢复默认" HorizontalAlignment="Left"/>
               <Button Name="Save" Content="保存设置" Style="{StaticResource Accent}" HorizontalAlignment="Right"/>
+            </DockPanel>
+          </StackPanel>
+          <StackPanel Name="ImportBody" Visibility="Collapsed">
+            <Border Background="#EFF6E8" CornerRadius="14" Padding="15,13">
+              <TextBlock Name="Summary" FontWeight="SemiBold" Foreground="#284622" TextWrapping="Wrap"/>
+            </Border>
+            <ListBox Name="ReviewList" BorderThickness="0" Padding="0" Margin="0,12,0,10" Height="245" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Border Padding="4,8" BorderBrush="#ECF0EC" BorderThickness="0,0,0,1">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition/><ColumnDefinition Width="88"/></Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding Kind}" Foreground="{Binding Ink}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Display}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Url}" VerticalAlignment="Center" FontSize="13"/>
+                      <Button Grid.Column="2" Content="找回文件" Padding="7,3" Height="31" Visibility="{Binding Recovery}"/>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Name="ReviewHint" FontSize="13" Foreground="{StaticResource Grey}" TextWrapping="Wrap" LineHeight="21" MinHeight="42"/>
+            <DockPanel Margin="0,15,0,0">
+              <Button Name="CancelImport" Content="取消" HorizontalAlignment="Left"/>
+              <Button Name="AcceptImport" Style="{StaticResource Accent}" HorizontalAlignment="Right" Content="确认导入"/>
             </DockPanel>
           </StackPanel>
           <StackPanel Name="InfoBody" Visibility="Collapsed">
