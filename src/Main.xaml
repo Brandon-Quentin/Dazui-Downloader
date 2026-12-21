@@ -556,8 +556,21 @@
                       <Border CornerRadius="7" Name="Sleeve" Background="#EBEFED"/>
                       <Path Margin="20,2,0,0" Name="Film" Stroke="#6F8880" StrokeThickness="1.55" StrokeLineJoin="Round" Data="M10 13 Q10 11 12 11 H28 Q30 11 30 13 V27 Q30 29 28 29 H12 Q10 29 10 27Z M14 11V29 M26 11V29 M10 17 H14 M10 23 H14 M26 17 H30 M26 23 H30"/>
                       <Path Margin="20,2,0,0" Name="Glyph" Fill="#6F8880" Data="M18 16 L24 20 L18 24 Z"/>
-                      <Border CornerRadius="7" Name="Poster" BorderThickness="1" BorderBrush="#14000000" RenderOptions.BitmapScalingMode="HighQuality">
+                      <Border CornerRadius="7" Name="Poster" ToolTipService.InitialShowDelay="250" ToolTipService.BetweenShowDelay="0"
+                              ToolTipService.ShowDuration="2147483647" BorderThickness="1" BorderBrush="#14000000" RenderOptions.BitmapScalingMode="HighQuality">
                         <Border.Background><ImageBrush ImageSource="{Binding CoverImage}" Stretch="UniformToFill"/></Border.Background>
+                        <Border.ToolTip>
+                          <ToolTip Placement="Right" HorizontalOffset="10" HasDropShadow="False" IsHitTestVisible="False">
+                            <ToolTip.Template>
+                              <ControlTemplate TargetType="ToolTip">
+                                <Border CornerRadius="13" Padding="3" Background="#102B23" BorderBrush="#486259" BorderThickness="1">
+                                  <fx:CoverPreview CornerRadius="9" RenderOptions.BitmapScalingMode="HighQuality"
+                                      DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource TemplatedParent}}"/>
+                                </Border>
+                              </ControlTemplate>
+                            </ToolTip.Template>
+                          </ToolTip>
+                        </Border.ToolTip>
                       </Border>
                     </Grid>
 

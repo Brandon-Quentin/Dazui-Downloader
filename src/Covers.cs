@@ -103,6 +103,30 @@ namespace Qingzhou {
         }
     }
 
+    // Owned by the tooltip template. The recycled list row only retains the small bitmap.
+    public sealed class CoverPreview : System.Windows.Controls.Border {
+        int generation;
+        public CoverPreview(){
+            Loaded+=(s,e)=>ShowPreview();
+            DataContextChanged+=(s,e)=>{if(IsLoaded)ShowPreview();};
+            Unloaded+=(s,e)=>{generation++;Background=null;};
+        }
+        async void ShowPreview(){
+            int current=++generation;
+            Background=null;
+            if(!(DataContext is Row row) || row.CoverImage==null)return;
+            Display(row.CoverImage);
+            var image=await Task.Run(()=>Covers.Preview(row.Url));
+            if(current==generation && IsLoaded && DataContext==row && image!=null)Display(image);
+        }
+        void Display(BitmapSource image){
+            double scale=Math.Min(448.0/image.PixelWidth,360.0/image.PixelHeight);
+            Width=Math.Round(image.PixelWidth*scale);
+            Height=Math.Round(image.PixelHeight*scale);
+            Background=new System.Windows.Media.ImageBrush(image){Stretch=System.Windows.Media.Stretch.Uniform};
+        }
+    }
+
     internal static class Covers {
         static readonly SemaphoreSlim slots=new SemaphoreSlim(2);
         static readonly string dir=Path.Combine(Files.Data,"封面");
@@ -123,13 +147,13 @@ namespace Qingzhou {
             foreach(string suffix in new[]{"",".site",".frame"})
                 try{File.Delete(Cache(link,suffix));}catch(IOException){}catch(UnauthorizedAccessException){}
         }
-        static BitmapImage Decode(byte[] bytes){
+        static BitmapImage Decode(byte[] bytes,int width=192){
             using(var stream=new MemoryStream(bytes)){
                 var image=new BitmapImage();
                 image.BeginInit();
                 image.CacheOption=BitmapCacheOption.OnLoad;
                 image.StreamSource=stream;
-                image.DecodePixelWidth=192;
+                image.DecodePixelWidth=width;
                 image.EndInit();
                 image.Freeze();
                 return image;
@@ -148,9 +172,16 @@ namespace Qingzhou {
             }catch(IOException){}catch(UnauthorizedAccessException){}
             return null;
         }
-        static BitmapImage Cached(string path){
+        internal static BitmapImage Preview(string link){
+            if(Engine.IsPornHub(link)){
+                var image=Cached(Cache(link,".site"),0) ?? Cached(Cache(link,".frame"),0);
+                if(image!=null)return image;
+            }
+            return Cached(Cache(link),0);
+        }
+        static BitmapImage Cached(string path,int width=192){
             try{
-                if(File.Exists(path) && new FileInfo(path).Length<128*1024)return Decode(File.ReadAllBytes(path));
+                if(File.Exists(path) && new FileInfo(path).Length<1024*1024)return Decode(File.ReadAllBytes(path),width);
             }catch(Exception){ /* Rebuild damaged cache entries. */ }
             return null;
         }
@@ -231,7 +262,7 @@ namespace Qingzhou {
                 (seek>0?"-ss "+seek+" ":"")+"-protocol_whitelist file -i \""+file+"\"";
             var info=new ProcessStartInfo(Path.Combine(Files.Tools,"ffmpeg.exe"),
                 "-nostdin -loglevel quiet -threads 1 "+input+" -an -sn -frames:v 1 -vf "+
-                "scale=192:108:force_original_aspect_ratio=increase,crop=192:108,setsar=1"+
+                "scale=768:576:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1"+
                 (file==null?"":",thumbnail=12")+" -threads 1 -c:v mjpeg -q:v 4 -f image2pipe pipe:1"){
                 UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true
             };
