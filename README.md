@@ -1,18 +1,27 @@
 <div align="center">
-  <img src="logo.png" width="76" height="76" alt="大嘴下载器标志">
-  <h1>大嘴下载器</h1>
-  <p><strong>基于 yt-dlp 的 Windows 在线视频下载器</strong></p>
-  <p>批量下载　·　音轨检查　·　断点续传　·　历史去重　·　按日期归档</p>
+  <img src="cover.png" width="100%" alt="大嘴下载器 · 遥遥领先，基于 yt-dlp 的 Windows 在线视频下载器，支持批量下载、断点续传、历史去重和日期归档">
   <p>
-    <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Setup.exe"><strong>Windows 安装包</strong></a>　·　<a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-win-x64.zip">便携版 ZIP</a>　·　<a href="#sites">支持的网站</a>　·　<a href="#install">升级与迁移</a>
+    <strong>简体中文</strong>　·　<a href="README.en.md">English</a>　·　<a href="#sites">支持的网站</a>　·　<a href="#install">升级与迁移</a>　·　<a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases">版本记录</a>
   </p>
-  <sub>遥遥领先　·　v1.7.0　·　Windows 10 / 11 x64　·　.NET Framework 4.8</sub>
+  <sub>v1.7.0　·　Windows 10 / 11 x64　·　.NET Framework 4.8　·　<a href="LICENSE">MIT</a></sub>
 </div>
+
+**大嘴下载器** 是基于 yt-dlp 的 Windows 在线视频下载器，支持批量任务、画质与音轨选择、断点续传、历史去重及按日期归档。
+
+## 下载
+
+| Windows x64 | 适用场景 | 首次安装 |
+| --- | --- | --- |
+| **[完整离线安装包 ↓](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Offline-Setup.exe)** | 推荐首次使用或安装时无法联网的用户 | 约 135 MiB，内含全部五个组件，无需另行下载 |
+| [轻量安装包 ↓](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Setup.exe) | 网络畅通或已安装旧版 | 约 1.2 MiB，自动下载缺少的基础组件 |
+| [便携版 ZIP ↓](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-win-x64.zip) | 手动部署或复用已有组件 | 解压后运行 `setup.ps1`，或自行准备工具 |
+
+离线包包含 yt-dlp、aria2、FFmpeg、ffprobe 和 Deno，安装时会核对 SHA-256。**离线仅指安装过程**，下载在线视频及检查更新仍需网络。[组件来源与许可](THIRD_PARTY.md)
 
 <a id="quickstart"></a>
 ## 快速开始
 
-1. **安装**　运行 [Windows 安装包](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Setup.exe)，选择可写的独立目录。首次安装需联网下载并校验约 130 MB 的组件。
+1. **安装**　运行完整离线安装包，选择可写的独立目录，点击「离线安装」。如需升级，请先退出旧版并选择原目录。
 2. **导入**　按 **Ctrl + V** 粘贴视频链接，或拖入 TXT 文件。批量导入时每行一个链接，核对列表后选择「确认导入」。
 3. **下载**　选择「全部开始」，或勾选指定任务后选择「开始」。
 4. **定位**　下载完成后，选择任务右侧的「定位」查看文件。默认保存至 `下载/YYYYMMDD/`，日期以任务加入时间为准。
@@ -215,7 +224,7 @@
 
 各组件遵循上游许可条款。主程序不会自动更新组件，手动升级前请退出程序并备份旧文件。
 
-部分 YouTube 视频还需要 JavaScript 运行环境。可按 [yt-dlp 的说明](https://github.com/yt-dlp/yt-dlp/wiki/EJS) 准备 Deno，将 `deno.exe` 放入 `工具` 文件夹。
+部分 YouTube 视频还需要 JavaScript 运行环境。**完整离线安装包已包含 Deno**。其他版本可按 [yt-dlp 的说明](https://github.com/yt-dlp/yt-dlp/wiki/EJS) 将 `deno.exe` 放入 `工具` 文件夹。
 
 </details>
 
@@ -232,6 +241,8 @@
 
 构建会生成 `大嘴下载器.exe` 和 `Dazui-Downloader-Setup.exe`。安装包内嵌同版本主程序，安装时无需 PowerShell 7。
 
+构建完整离线安装包时，在上述组件就绪后运行 `./build.ps1 -Offline`。脚本会校验固定版本，缺少 Deno 时在构建阶段获取并校验官方压缩包。也可通过 `-Tools` 指定已包含五个组件的目录。输出为 `Dazui-Downloader-Offline-Setup.exe`。
+
 | 源码 | 内容 |
 | --- | --- |
 | [Main.xaml](Main.xaml) 和 [Main.cs](Main.cs) | 界面与任务调度 |
@@ -241,6 +252,11 @@
 | [Proxy.cs](Proxy.cs) 和 [Cleanup.cs](Cleanup.cs) | 系统代理识别、删除与残留清理 |
 | [Updates.cs](Updates.cs) | 启动检查、正式版下载与校验 |
 | [Setup.cs](Setup.cs) 和 [Setup.xaml](Setup.xaml) | 安装程序 |
+| [Offline.cs](Offline.cs) 和 [offline.ps1](offline.ps1) | 离线组件打包、解压与校验 |
 | [logo.png](logo.png) 和 [Version.cs](Version.cs) | 品牌标志与版本信息 |
 
 </details>
+
+## 许可与品牌
+
+自有源代码使用 [MIT 许可证](LICENSE)。名称、Logo、图标及宣传素材不包含在源码授权内。第三方程序和截图中的第三方内容归各自权利人所有。请参阅[对应源码和构建信息](THIRD_PARTY.md)与[许可原文](NOTICES.md)。

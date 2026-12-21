@@ -48,7 +48,7 @@
      <TextBox Name="Directory" Padding="10,0" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0"/>
     </Border>
    </DockPanel>
-   <TextBlock TextWrapping="Wrap" Foreground="#627267" FontSize="13" LineHeight="22"
+   <TextBlock Name="InstallInfo" TextWrapping="Wrap" Foreground="#627267" FontSize="13" LineHeight="22"
     Text="首次安装从 GitHub 获取约 130 MB 的组件并校验。升级请选择原软件目录，已有组件、任务、历史和下载文件都会保留。"/>
    <ProgressBar Name="Progress" Maximum="100" Height="6" Foreground="#6AA52C" Background="#E4EDE1" BorderThickness="0" Margin="0,18,0,9"/>
    <TextBlock Name="State" Foreground="#456049" FontSize="12" Text="准备就绪" TextTrimming="CharacterEllipsis"/>
