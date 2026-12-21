@@ -195,12 +195,13 @@ namespace Qingzhou {
             if(options.Get("Rate")!="off")aria+=" --max-download-limit="+options.Get("Rate");
             if(options.Get("Timeout")!="30")aria+=" --timeout="+options.Get("Timeout")+" --connect-timeout="+options.Get("Timeout");
             if(options.Get("Retries")!="10")aria+=" --max-tries="+(int.Parse(options.Get("Retries"),CultureInfo.InvariantCulture)+1);
+            string browser=c.Cookies?.BrowserFor(url,c.SkipCheck);
             var args = new List<string> {
                 "--ignore-config","--no-update","--no-cache-dir","--proxy", c.UseProxy ? c.Proxy : "",
                 "-o", Path.Combine(folder.Replace("%","%%"),tag+options.Template+".%(ext)s"),
                 "--windows-filenames","--trim-filenames","200","--no-overwrites","--download-archive",Path.Combine(temp,"pending.txt"),
-                "--concurrent-fragments",threads.ToString(CultureInfo.InvariantCulture),"--downloader","m3u8:native","--downloader","http,dash:aria2c",
-                "--downloader-args",aria,"--retries",options.Get("Retries"),"--fragment-retries",options.Get("Fragments"),"--file-access-retries",options.Get("Access"),
+                "--concurrent-fragments",threads.ToString(CultureInfo.InvariantCulture),
+                "--retries",options.Get("Retries"),"--fragment-retries",options.Get("Fragments"),"--file-access-retries",options.Get("Access"),
                 "--retry-sleep","fragment:exp=2:60","--sleep-requests",c.Turbo?"0.5":"2",
                 "--socket-timeout",options.Get("Timeout"),"--abort-on-unavailable-fragments","--abort-on-error","--no-playlist",
                 "--ffmpeg-location",Files.Tools,"--encoding","utf-8","--no-color","--newline",
@@ -212,8 +213,14 @@ namespace Qingzhou {
             options.Append(args,url);
             if(options.Get("Mode")!="video")
                 args.AddRange(new[]{"--print","after_filter:Q_ACODECS:%(formats.:.acodec)j"});
-            string cookie=c.Cookies?.Prepare(url,temp,c.SkipCheck);
-            if(cookie!=null)args.AddRange(new[]{"--cookies",cookie});
+            if(browser!=null){
+                // External downloaders can serialize the entire browser jar to a temporary file.
+                args.AddRange(new[]{"--cookies-from-browser",browser,"--downloader","native"});
+            }else{
+                args.AddRange(new[]{"--downloader","m3u8:native","--downloader","http,dash:aria2c","--downloader-args",aria});
+                string cookie=c.Cookies?.Prepare(url,temp,c.SkipCheck);
+                if(cookie!=null)args.AddRange(new[]{"--cookies",cookie});
+            }
             if(options.CanSubs && options.Get("Subs")!="off")
                 args.AddRange(new[]{"-o","subtitle:"+Path.Combine(temp.Replace("%","%%"),"captions.%(ext)s")});
             if(options.Cover && options.CanCover)

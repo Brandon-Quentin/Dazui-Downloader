@@ -7,13 +7,29 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Qingzhou {
-    // Session-only, explicit Netscape import. Never open a browser profile or write back to the source.
+    // Session only. Browser mode delegates to yt-dlp at download time and never exports a cookie jar.
     internal sealed class SiteCookies {
         static readonly string[] Sites={"bilibili.com","youtube.com","youku.com","vimeo.com","dailymotion.com",
             "nicovideo.jp","douyin.com","tiktok.com","weibo.com","weibo.cn","x.com","twitter.com",
             "instagram.com","reddit.com","twitch.tv","pornhub.com"};
         readonly Dictionary<string,List<string>> groups=new Dictionary<string,List<string>>();
         public int Count=>groups.Count;
+        public string Browser {get;private set;}
+        public static SiteCookies FromBrowser(string name) {
+            if(name!="Edge" && name!="Chrome" && name!="Firefox")throw new ArgumentException("请选择支持的浏览器。");
+            return new SiteCookies {Browser=name};
+        }
+        public string BrowserFor(string url,bool skipCheck) {
+            if(Browser==null)return null;
+            var uri=new Uri(url);
+            if(Site(uri.IdnHost)==null)return null;
+            RequireSecure(uri,skipCheck);
+            return Browser.ToLowerInvariant();
+        }
+        static void RequireSecure(Uri uri,bool skipCheck){
+            if(uri.Scheme!="https" || !uri.IsDefaultPort || !string.IsNullOrEmpty(uri.UserInfo) || skipCheck)
+                throw new InvalidDataException("使用 Cookie 需要标准 HTTPS 链接，并且必须开启证书校验。");
+        }
         static string Site(string host) {
             host=host.ToLowerInvariant().TrimEnd('.');
             return Sites.FirstOrDefault(s=>host==s || host.EndsWith("."+s,StringComparison.Ordinal));
@@ -53,7 +69,7 @@ namespace Qingzhou {
             var uri=new Uri(url);
             var site=Site(uri.IdnHost);
             if(site==null || !groups.TryGetValue(site,out var list))return null;
-            if(uri.Scheme!="https" || skipCheck)throw new InvalidDataException("使用 Cookie 需要 HTTPS 链接，并且必须开启证书校验。");
+            RequireSecure(uri,skipCheck);
             var lines=list.Where(l=>Alive(l.Split('\t')[4])).ToList();
             if(lines.Count==0)throw new InvalidDataException("Cookie 已过期，请重新导入。");
             string file=Path.Combine(temp,"session.txt");
@@ -79,10 +95,16 @@ namespace Qingzhou {
             if(Has("使用 cookie 需要","cookie 已过期"))return error;
             if(Has("geo-restrict","geo restrict","not available from your location","not available in your country","not available in your region","not available in your location","not available from your country","地区限制"))return "地区限制。该视频在当前地区不可用。";
             if(Has("drm protected","drm-protected","protected by drm"))return "版权保护。此版本不支持下载 DRM 加密内容。";
-            if(Has("fresh cookies","cookies are required","cookies needed","cookies required","cookie has expired"))return "Cookie 缺失或已失效。请在下载设置中导入本站的有效 Cookie。";
+            if(Has("could not copy","database is locked","permission denied") && Has("cookie","browser"))
+                return "浏览器正在占用登录数据。请完全退出该浏览器后重试，或切换浏览器。";
+            if(Has("could not find","could not locate","no such file") && Has("cookie","browser profile"))
+                return "未找到浏览器登录数据。请确认已在该浏览器中登录，或更换来源。";
+            if(Has("failed to decrypt","could not decrypt","dpapi","app-bound","app bound","decrypt cookie"))
+                return "浏览器保护了登录数据。可改用 Firefox 或手动导入本站 Cookie。";
+            if(Has("fresh cookies","cookies are required","cookies needed","cookies required","cookie has expired"))return "需要有效的 Cookie。请在设置中选择已登录的浏览器或导入本站文件。";
             if(Has("-6004","已限制播放","account suspended"))return "网站限制播放。请在原站确认该视频是否仍可访问。";
             if(Has("private video","members-only","premium only","subscriber-only","paid content"))return "访问受限。请确认账号有观看权限。";
-            if(Has("login","log in","sign in","logged-in","logged in","authentication is required","requires authentication","unauthorized") || Http("401"))return "需要登录验证。请确认账号有权限，再导入本站 Cookie。";
+            if(Has("login","log in","sign in","logged-in","logged in","authentication is required","requires authentication","unauthorized") || Http("401"))return "需要登录验证。请确认账号有权限，再在设置中选择已登录的浏览器。";
             if(Has("empty media response"))return "网站未返回媒体。请先在原站检查视频和登录状态。";
             if(Has("unsupported url"))return "暂不支持此链接。请使用单个视频的播放页。";
             if(Has("video is unavailable","video unavailable","not found.","has been removed","has been deleted","does not exist") || Http("404") || Http("410"))return "链接失效或视频不可用。请核对原始播放页。";

@@ -633,14 +633,21 @@
             <Border Background="#F2F6F3" CornerRadius="14" Padding="14,11" Margin="0,13,0,0">
               <StackPanel>
                 <DockPanel>
-                  <Button Name="ImportCookies" Content="导入 Cookie" DockPanel.Dock="Right" Height="33" Padding="12,0" Background="#DFF1CF" ToolTip="选择本人导出的 Netscape 格式 cookies.txt，仅导入支持站点的有效条目"/>
-                  <Button Name="ClearCookies" Content="清除" DockPanel.Dock="Right" Height="33" Padding="10,0" Background="Transparent" Margin="0,0,6,0"/>
-                  <StackPanel>
-                    <TextBlock Text="网站登录状态" FontWeight="SemiBold" Foreground="#233822"/>
-                    <TextBlock Name="CookieState" FontSize="12" Foreground="#45604F" Margin="0,3,0,0"/>
-                  </StackPanel>
+                  <Button Name="ClearCookies" Content="清除" DockPanel.Dock="Right" Height="27" Padding="9,0" Background="Transparent" ToolTip="保存后停止使用浏览器或文件中的 Cookie"/>
+                  <TextBlock Text="网站登录状态" FontWeight="SemiBold" Foreground="#233822" VerticalAlignment="Center"/>
+                  <TextBlock Name="CookieState" FontSize="12" Foreground="#45604F" Margin="12,0,0,0" VerticalAlignment="Center"/>
                 </DockPanel>
-                <TextBlock Text="仅使用本人导出的站点 Cookie。保存后生效，退出后需重新导入。" Foreground="#52675C" FontSize="12" Margin="0,7,0,0" TextWrapping="Wrap"/>
+                <DockPanel Margin="0,6,0,0">
+                  <Button Name="ImportCookies" DockPanel.Dock="Right" Content="导入文件" Padding="14,0" Height="38" Background="#E3EDDA" Margin="9,0,0,0" ToolTip="选择本人导出的 Netscape 格式 cookies.txt"/>
+                  <Border Background="#FFFFFF" CornerRadius="12" Padding="3">
+                    <UniformGrid Columns="3">
+                      <RadioButton Name="UseEdge" Content="Edge" GroupName="CookieBrowser" Style="{StaticResource OptionsTab}" ToolTip="下载时由 yt-dlp 使用 Microsoft Edge 登录状态"/>
+                      <RadioButton Name="UseChrome" Content="Chrome" GroupName="CookieBrowser" Style="{StaticResource OptionsTab}" ToolTip="下载时由 yt-dlp 使用 Google Chrome 登录状态"/>
+                      <RadioButton Name="UseFirefox" Content="Firefox" GroupName="CookieBrowser" Style="{StaticResource OptionsTab}" ToolTip="下载时由 yt-dlp 使用 Mozilla Firefox 登录状态"/>
+                    </UniformGrid>
+                  </Border>
+                </DockPanel>
+                <TextBlock Name="CookieHint" Foreground="#52675C" FontSize="12" Margin="1,7,0,0" TextWrapping="Wrap"/>
               </StackPanel>
             </Border>
             <Border Background="#F0F5ED" CornerRadius="16" Padding="14,12" Margin="0,15,0,0">

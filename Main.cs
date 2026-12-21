@@ -117,10 +117,15 @@ namespace Qingzhou {
         }
         void Warn(string message) => MessageBox.Show(win,message,"大嘴下载器",MessageBoxButton.OK,MessageBoxImage.Warning);
         public static string Reason(string error) => Failure.Describe(error);
+        static readonly string[] CookieBrowsers={"Edge","Chrome","Firefox"};
         SiteCookies pendingCookies;
         void PreviewCookies(SiteCookies value){
             pendingCookies=value;
-            Label("CookieState").Text=value==null?"未启用  ·  仅限本次运行":$"已选择 {value.Count} 个站点  ·  仅限本次运行";
+            foreach(string name in CookieBrowsers)Get<RadioButton>("Use"+name).IsChecked=value?.Browser==name;
+            Label("CookieState").Text=value==null?"未启用":value.Browser!=null?$"{value.Browser}  ·  下载时读取":$"文件  ·  {value.Count} 个站点";
+            Label("CookieHint").Text=value?.Browser!=null
+                ?"保存后，yt-dlp 会在下载时读取所选浏览器配置中的 Cookie，可能涉及多个网站。仅限本次运行，建议使用专用浏览器。"
+                :"选择已登录的浏览器或导入本站文件，保存后仅本次运行有效。";
             Btn("ClearCookies").IsEnabled=value!=null;
         }
 #if !TEST
@@ -478,7 +483,8 @@ namespace Qingzhou {
             string path=config.Destination();
             Label("Dir").Text=path;
             Label("Dir").ToolTip=path;
-            Label("Network").Text=config.UseProxy?"代理  ·  "+config.Proxy.Replace("http://",""):"直连";
+            Label("Network").Text=(config.Cookies==null?"":(config.Cookies.Browser??"Cookie 文件")+"  ·  ")+
+                (config.UseProxy?"代理  ·  "+config.Proxy.Replace("http://",""):"直连");
         }
         void SaveQueue() {
             try {
@@ -801,6 +807,8 @@ namespace Qingzhou {
             Click("Settings",()=>{Fill(config);OpenModal(true);});
             Click("ChangeDir",()=>{Fill(config);OpenModal(true);Box("PathBox").Focus();Box("PathBox").SelectAll();});
             Click("Defaults",()=>Fill(new Config()));
+            foreach(string name in CookieBrowsers)
+                Get<RadioButton>("Use"+name).Click+=(s,e)=>PreviewCookies(SiteCookies.FromBrowser(name));
             Click("ClearCookies",()=>PreviewCookies(null));
             Click("ImportCookies",()=>{
                 var picker=new OpenFileDialog{Title="导入本站 Cookie（Netscape 格式）",Filter="Cookie 文本文件|*.txt;*.cookies|所有文件|*.*"};

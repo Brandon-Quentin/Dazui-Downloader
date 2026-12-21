@@ -4,9 +4,9 @@
   <p><strong>基于 yt-dlp 的 Windows 在线视频下载器</strong></p>
   <p>批量下载　·　音轨检查　·　断点续传　·　历史去重　·　按日期归档</p>
   <p>
-    <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Setup.exe"><strong>Windows 安装包</strong></a>　·　<a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-win-x64.zip">便携版 ZIP</a>　·　<a href="#sites">网站实测</a>　·　<a href="#install">升级与迁移</a>
+    <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Setup.exe"><strong>Windows 安装包</strong></a>　·　<a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-win-x64.zip">便携版 ZIP</a>　·　<a href="#sites">支持的网站</a>　·　<a href="#install">升级与迁移</a>
   </p>
-  <sub>遥遥领先　·　v1.4.0　·　Windows 10 / 11 x64　·　.NET Framework 4.8</sub>
+  <sub>遥遥领先　·　v1.5.0　·　Windows 10 / 11 x64　·　.NET Framework 4.8</sub>
 </div>
 
 <a id="quickstart"></a>
@@ -19,41 +19,39 @@
 
 > **重复导入时移动原文件**　首页开关默认开启。命中本地历史文件时，原文件移到本次导入日期的目录，原目录不保留副本。关闭后保留原位并跳过重复下载。
 
-![大嘴下载器主界面，包含任务筛选、批量操作、下载进度与速度曲线](main.png)
+![大嘴下载器实际下载中国空间站、上海延时摄影和动画预告等公开视频](main.png)
 
-<p align="center"><sub>界面预览使用虚构任务、示例域名及模拟下载数据。</sub></p>
+<p align="center"><sub>v1.5.0 实际下载画面 · 哔哩哔哩、YouTube、微博、Dailymotion、Niconico 公开播放页。速率为实时采样，已隐藏本机路径和代理地址。</sub></p>
 
 <a id="sites"></a>
-## 网站实测与支持范围
+## 网站与链接类型
 
-**v1.4.0 · 2026-12-21**　用默认音视频模式测试 35 条公开链接，其中 15 条通过，3 条因无音轨提前停止，未登录网站。通过表示样本已下载到本地，音视频流和时长通过校验，且 FFmpeg 可完整解码。每个结果只代表本次测试的链接与网络环境。
-
-| 实测状态 | 网站或链接类型 | 结果 |
-| --- | --- | --- |
-| 通过 | 哔哩哔哩、YouTube | 各 2 条成功，另有 1 条 YouTube 视频不可用 |
-| 通过 | TikTok、微博、X（Twitter）、Twitch 回放、Pornhub | 各 1 条成功 |
-| 部分通过 | Dailymotion、Niconico | 各 1 条成功，另各有 1 条链接失效或受地区限制 |
-| 通过 | HTTPS 视频文件、HLS、DASH | 4 条成功，其中 DASH 重试后完成 |
-| 音轨受限 | Instagram | 3 条缺少音轨，下载前停止。切换「仅视频」复测其中 1 条成功，另有 1 条未返回媒体 |
-| 未通过 | 抖音、Reddit | 各 2 条分别提示需要有效 Cookie 或账号验证 |
-| 未通过 | 优酷、Vimeo | 优酷 3 条限制播放。Vimeo 6 条涉及登录、授权、格式或 DRM 限制 |
-
-**理论支持，尚未实测**　其他来源可查阅 [yt-dlp 站点列表](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)。上游提供解析器不代表本软件已验证。当前版本面向单个视频页面，播放列表、实时直播和付费内容不在本次测试范围内。仅下载自有或已获授权的内容。
-
-## 登录状态与音轨检查
-
-| 功能 | 使用方式 |
+| 来源 | 已实测的下载方式 |
 | --- | --- |
-| 导入 Cookie | 在「设置 → 网站登录状态」选择本人导出的 Netscape 格式 `cookies.txt`，保存设置。选择「清除」并保存可停用 |
-| 音轨检查 | 「视频和音频」模式在选流时排除明确无声的格式。音轨信息未知时，下载完成后再核验。仅需画面可在「下载参数 → 下载内容」选择「仅视频」，再重试未开始传输的任务 |
-| 失败诊断 | 任务列表显示中文原因。点击视频信息查看建议，区分登录验证、地区限制、链接失效、网络故障、格式及权限问题 |
+| 哔哩哔哩、YouTube、Dailymotion、Niconico、Pornhub | 单个视频播放页，含音轨 |
+| TikTok、微博、X（Twitter） | 公开视频帖子，含音轨 |
+| Twitch | 视频回放（VOD），含音轨 |
+| Instagram | 视频帖子，选择「仅视频」 |
+| 媒体直链 | HTTPS 视频文件、HLS（M3U8）和 DASH（MPD） |
 
-> Cookie 默认关闭，仅在本次运行中生效。仅对上表中匹配域名的站点启用，使用 HTTPS 并保持证书校验开启。原文件不改写，登录信息不写入配置和队列。任务期间会在数据目录生成站点临时文件，任务结束时清理。请勿共享 Cookie 文件或运行中的数据目录。
->
-> 本次使用模拟 Cookie 验证导入、隔离和清除，未验证真实登录后的站点可用性。导入 Cookie 不保证解除访问限制。软件不提供 DRM 解密功能。
+以上类型已通过公开样本的下载与解码验证。其他来源可参考 [yt-dlp 站点列表](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)。实际可用性取决于站点规则、访问权限与链接有效期。仅下载自有或已获授权的内容。
+
+## 浏览器登录状态
+
+在 **设置 → 网站登录状态** 中选择已登录的 **Edge、Chrome 或 Firefox**，点击 **保存设置**。下载匹配的 HTTPS 链接时，yt-dlp 直接使用所选浏览器的登录状态，无需手动导出 Cookie。选择 **清除** 并保存即可停用。
+
+- **浏览器模式** 使用 yt-dlp 内置下载器。浏览器对本地数据的保护可能影响读取。可尝试完全退出所选浏览器后重试，或切换到 Firefox。
+- **文件模式** 支持通过「导入文件」选择本人导出的 Netscape 格式 `cookies.txt`。按站点使用临时副本，任务结束后清理。
+
+> 两种方式均默认关闭，仅本次运行有效。浏览器模式可能读取所选配置中多个网站的 Cookie，建议使用专用浏览器。请勿共享 Cookie 文件和运行中的数据目录。
+
+## 音轨与任务诊断
+
+默认音视频模式先检查可用音轨，下载后再校验媒体。只需画面时，可在「下载参数 → 下载内容」中选择「仅视频」。点击任务可查看状态、诊断信息和处理建议。
+
 
 <details>
-<summary><strong>查看下载设置与音轨选项</strong></summary>
+<summary><strong>查看浏览器登录与音轨设置</strong></summary>
 
 <img src="settings.png" width="48%" align="top" alt="下载设置和登录状态"> <img src="options.png" width="48%" align="top" alt="音轨检查与字幕参数">
 
@@ -68,7 +66,7 @@
 | 剪贴板监听 | 启用「监听剪贴板」后，新复制的链接自动加入队列，下载需手动开始。每次启动默认关闭 |
 | 暂停与续传 | 支持单项或批量暂停、继续下载。断点续传取决于视频来源 |
 | 搜索与筛选 | 按 **Ctrl + F** 搜索标题、域名、网址或八位日期，如 `20260506`。侧栏可按任务状态筛选 |
-| 失败重试 | 在「失败」分类中选择任务查看错误详情，支持单项重试或批量重试 |
+| 任务重试 | 支持查看任务详情、单项重试和批量重试 |
 | 清理与撤销 | 「清除已完成」保留视频文件和下载历史。「撤销」可恢复本次运行中最近一次移除的任务 |
 
 搜索时，批量操作仅作用于当前分类的匹配项。勾选任务后，操作范围限于所选项。切换分类或修改搜索词会取消勾选。
@@ -76,7 +74,7 @@
 <details>
 <summary><strong>批量导入预览</strong></summary>
 
-![导入预检，按处理方式标记各条链接](import.png)
+![下载前预检同一批公开播放页](import.png)
 
 </details>
 
