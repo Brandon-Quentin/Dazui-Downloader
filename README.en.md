@@ -8,6 +8,12 @@
 
 **Dazui Downloader** is a Windows desktop video downloader built on [yt-dlp](https://github.com/yt-dlp/yt-dlp). It manages batch downloads, checks audio tracks, resumes interrupted transfers and organizes files by date. The current interface is in Simplified Chinese. The instructions below include the labels you will see.
 
+<p align="center">
+  <img src="progress.gif" width="100%" alt="A Maextro V800 moves with the download. Clicking Pause breaks the brake pedal at its upper mount and stops the car.">
+  <br>
+  <sub>v1.8.0 preview · Download progress and pause animation (simulated task)</sub>
+</p>
+
 ## Download
 
 | Windows x64 | Best for | What to expect |
