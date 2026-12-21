@@ -10,6 +10,41 @@ using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
 
 namespace Qingzhou {
+    internal partial class Program {
+        bool updatingCovers;
+        static bool SupportsPoster(Row r)=>r.State=="已完成" && Engine.IsPornHub(r.Url);
+        async void RefreshPosters(Row[] selected){
+            if(updatingCovers)return;
+            var button=Btn("RefreshPosters");
+            updatingCovers=true;
+            button.IsEnabled=false;
+            int ok=0,total=0;
+            var token=lifetime.Token;
+            try{
+                foreach(var r in selected){
+                    if(token.IsCancellationRequested)return;
+                    if(!rows.Contains(r) || !SupportsPoster(r))continue;
+                    button.Content=$"更新封面 {++total}/{selected.Length}";
+                    var cfg=config;
+                    try{
+                        var result=await Task.Run(()=>Engine.PosterOnly(cfg,r.Url,token),token);
+                        if(token.IsCancellationRequested || !rows.Contains(r))continue;
+                        var uri=Covers.Valid(result.url,out var u)?u:null;
+                        var image=await Covers.Load(r.Url,null,uri,cfg,result.bytes,true);
+                        if(!rows.Contains(r)){Covers.Forget(r.Url);continue;}
+                        if(image!=null){r.SetOriginal(image);ok++;}
+                    }catch(Exception){ /* Preserve the existing frame on network or decoding errors. */ }
+                    if(total<selected.Length)await Task.Delay(800,token);
+                }
+                Tell($"原站封面已更新 {ok}/{total} 项"+(ok<total?"，其余保留原预览":""),ok<total);
+            }catch(OperationCanceledException){}
+            finally{
+                updatingCovers=false;
+                button.Content="更新封面";button.IsEnabled=true;
+            }
+        }
+    }
+
     internal partial class Row {
         BitmapSource cover;
         bool loadingCover,removedFromQueue,checkedCache;
@@ -20,6 +55,13 @@ namespace Qingzhou {
         public void RestoreCover(){removedFromQueue=false;}
         string attemptedFile;
         Uri poster;
+        byte[] staged;
+        bool original;
+        internal void SetOriginal(BitmapSource image){
+            original=true;
+            cover=image;
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(CoverImage)));
+        }
         Config route;
 
         // WPF asks for this only when a row is realized, including recycled containers.
@@ -30,29 +72,34 @@ namespace Qingzhou {
                 return cover;
             }
         }
-        public void RequestCover(string url,Config config){
-            if(removedFromQueue || cover!=null || !Covers.Valid(url,out var uri))return;
-            poster=uri;route=config;
+        public void RequestCover(string url,Config config,byte[] picture=null){
+            if(removedFromQueue || original || (cover!=null && !Engine.IsPornHub(Url)))return;
+            if(!Covers.Valid(url,out var uri)){
+                if(picture==null)return;
+                uri=null;
+            }
+            staged=picture;poster=uri;route=config;
             LoadCover();
         }
         async void LoadCover(){
             if(loadingCover)return;
             loadingCover=true;checkedCache=true;
+            var picture=staged;staged=null;
             var uri=poster;
             var config=route;
             poster=null;route=null;
             string file=Done?Data.FileName:null;
             attemptedFile=file;
             try{
-                var image=await Covers.Load(Url,file,uri,config);
+                var image=await Covers.Load(Url,file,uri,config,picture);
                 if(removedFromQueue){Covers.Forget(Url);return;}
-                if(image!=null){
+                if(image!=null && !original){
                     cover=image;
                     PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(CoverImage)));
                 }
             }catch(Exception){ /* A missing preview must never change a job's status. */ }
             finally{loadingCover=false;}
-            if(cover==null && (poster!=null || (Done && Data.FileName!=null && attemptedFile!=Data.FileName)))LoadCover();
+            if(poster!=null || staged!=null || (cover==null && Done && Data.FileName!=null && attemptedFile!=Data.FileName))LoadCover();
         }
     }
 
@@ -66,14 +113,15 @@ namespace Qingzhou {
                 uri.HostNameType==UriHostNameType.Dns && uri.IsDefaultPort && uri.UserInfo.Length==0 &&
                 uri.Host.Contains(".") && !uri.IsLoopback && !uri.Host.EndsWith(".local",StringComparison.OrdinalIgnoreCase);
         }
-        static string Cache(string link){
+        static string Cache(string link,string suffix=""){
             using(var sha=SHA256.Create()){
                 var key=sha.ComputeHash(Encoding.UTF8.GetBytes(History.Key(link)));
-                return Path.Combine(dir,BitConverter.ToString(key).Replace("-","")+".jpg");
+                return Path.Combine(dir,BitConverter.ToString(key).Replace("-","")+suffix+".jpg");
             }
         }
         internal static void Forget(string link){
-            try{File.Delete(Cache(link));}catch(IOException){}catch(UnauthorizedAccessException){}
+            foreach(string suffix in new[]{"",".site",".frame"})
+                try{File.Delete(Cache(link,suffix));}catch(IOException){}catch(UnauthorizedAccessException){}
         }
         static BitmapImage Decode(byte[] bytes){
             using(var stream=new MemoryStream(bytes)){
@@ -87,25 +135,57 @@ namespace Qingzhou {
                 return image;
             }
         }
-        internal static async Task<BitmapImage> Load(string link,string file,Uri uri,Config config){
+        internal static byte[] Staged(string temp,string tag=null){
+            try{
+                if(tag!=null && !System.Text.RegularExpressions.Regex.IsMatch(tag,"^qz-[0-9a-f]{12}-$"))return null;
+                foreach(string path in Directory.EnumerateFiles(temp,tag==null?"cover.*":tag+"*")){
+                    if(tag!=null && !System.Text.RegularExpressions.Regex.IsMatch(Path.GetExtension(path).ToLowerInvariant(),
+                        @"^\.(jpg|jpeg|png|webp|avif)$"))continue;
+                    var info=new FileInfo(path);
+                    if(info.Length>0 && info.Length<=limit && (info.Attributes&FileAttributes.ReparsePoint)==0 &&
+                        !path.EndsWith(".part",StringComparison.OrdinalIgnoreCase))return File.ReadAllBytes(path);
+                }
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+            return null;
+        }
+        static BitmapImage Cached(string path){
+            try{
+                if(File.Exists(path) && new FileInfo(path).Length<128*1024)return Decode(File.ReadAllBytes(path));
+            }catch(Exception){ /* Rebuild damaged cache entries. */ }
+            return null;
+        }
+        internal static async Task<BitmapImage> Load(string link,string file,Uri uri,Config config,byte[] picture=null,bool refresh=false){
             await slots.WaitAsync().ConfigureAwait(false);
             try{
                 return await Task.Run(()=>{
-                    string path=Cache(link);
-                    try{
-                        if(File.Exists(path) && new FileInfo(path).Length<128*1024)return Decode(File.ReadAllBytes(path));
-                    }catch(Exception){ /* Rebuild damaged cache entries. */ }
+                    bool ph=Engine.IsPornHub(link);
+                    string path=Cache(link,ph?".site":"");
+                    if(!refresh && Cached(path) is BitmapImage cached)return cached;
                     byte[] jpg=null;
-                    if(uri!=null){
-                        try{jpg=Render(null,Fetch(uri,config));}catch(Exception){}
+                    if(picture!=null)try{jpg=Render(null,picture);}catch(Exception){}
+                    if(jpg==null && uri!=null){
+                        try{jpg=Render(null,Fetch(uri,config,ph));}catch(Exception){}
                     }
-                    if(jpg==null && file!=null && File.Exists(Files.Absolute(file)))
-                        jpg=Render(Files.Absolute(file),null);
-                    if(jpg==null)return null;
+                    if(jpg==null){
+                        if(refresh)return null;
+                        if(ph){
+                            path=Cache(link,".frame");
+                            if(Cached(path) is BitmapImage frame)return frame;
+                        }
+                        if(file!=null && File.Exists(Files.Absolute(file))){
+                            if(ph)jpg=Render(Files.Absolute(file),null,30);
+                            if(jpg==null)jpg=Render(Files.Absolute(file),null);
+                        }
+                        if(jpg==null)return ph?Cached(Cache(link)):null;
+                    }
                     var image=Decode(jpg);
                     try{
                         Directory.CreateDirectory(dir);
                         File.WriteAllBytes(path,jpg);
+                        if(ph && path.EndsWith(".site.jpg")){
+                            File.Delete(Cache(link));
+                            File.Delete(Cache(link,".frame"));
+                        }
                     }catch(IOException){}catch(UnauthorizedAccessException){}
                     return image;
                 }).ConfigureAwait(false);
@@ -113,13 +193,19 @@ namespace Qingzhou {
         }
 
         // Do not pass browser cookies, signed URLs or credentials to the decoder or the queue.
-        static byte[] Fetch(Uri uri,Config config){
+        static byte[] Fetch(Uri uri,Config config,bool ph){
+            if(ph && !uri.IdnHost.EndsWith(".phncdn.com",StringComparison.OrdinalIgnoreCase))return null;
             var req=WebRequest.CreateHttp(uri);
             string proxy=ProxyRoute.Resolve(config,uri.AbsoluteUri);
             req.Proxy=proxy.Length==0?null:new WebProxy(proxy);
             req.AllowAutoRedirect=false;
             req.Timeout=req.ReadWriteTimeout=6000;
             req.UserAgent="Mozilla/5.0";
+            if(ph){
+                req.Referer="https://www.pornhub.com/";
+                req.Headers["Origin"]="https://www.pornhub.com";
+                req.Accept="image/jpeg,image/webp,image/png,image/avif;q=0.8";
+            }
             using(var timeout=new CancellationTokenSource(10000))
             using(timeout.Token.Register(req.Abort))
             using(var reply=(HttpWebResponse)req.GetResponse()){
@@ -137,10 +223,12 @@ namespace Qingzhou {
                 }
             }
         }
-        internal static byte[] Render(string file,byte[] picture){
+        internal static byte[] Render(string file,byte[] picture,int seek=0){
             if(file==null && picture==null)return null;
-            string input=file==null?"-protocol_whitelist pipe -f image2pipe -i pipe:0":
-                "-protocol_whitelist file -i \""+file+"\"";
+            // Some .jpg URLs actually serve AVIF (ISO BMFF). image2pipe cannot demux it.
+            bool avif=picture!=null && picture.Length>=12 && Encoding.ASCII.GetString(picture,4,7)=="ftypavi";
+            string input=file==null?"-protocol_whitelist pipe -f "+(avif?"mov":"image2pipe")+" -i pipe:0":
+                (seek>0?"-ss "+seek+" ":"")+"-protocol_whitelist file -i \""+file+"\"";
             var info=new ProcessStartInfo(Path.Combine(Files.Tools,"ffmpeg.exe"),
                 "-nostdin -loglevel quiet -threads 1 "+input+" -an -sn -frames:v 1 -vf "+
                 "scale=192:108:force_original_aspect_ratio=increase,crop=192:108,setsar=1"+

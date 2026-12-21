@@ -295,6 +295,7 @@ namespace Qingzhou {
                 Enqueue(rows.Where(x=>x.State=="待下载" || x.State=="已暂停"));
             });
             Click("PauseAll",PauseAll);
+            Click("RefreshPosters",()=>RefreshPosters(rows.Where(SupportsPoster).ToArray()));
             Click("Clear",()=>RemoveRows(r=>r.Done));
             Click("Retry",()=>Enqueue(rows.Where(x=>x.Tab==4)));
             List.AddHandler(ButtonBase.ClickEvent,new RoutedEventHandler((s,e)=>{
@@ -514,6 +515,7 @@ namespace Qingzhou {
             Show("ColumnsHeader",n[tab]!=0);
             UpdateSpeed();
             Show("Clear",tab==3);
+            Show("RefreshPosters",tab==3 && rows.Any(SupportsPoster));
             Btn("Clear").IsEnabled=rows.Any(r=>r.Done);
             Btn("Retry").IsEnabled=rows.Any(r=>r.Tab==4) && !pausingAll;
             foreach(var id in new[]{"Settings","ChangeDir"}){
@@ -701,6 +703,8 @@ namespace Qingzhou {
             menu.Items.Add(new Separator());
             Row[] selection=r.Marked?Chosen().ToArray():new[]{r};
             string suffix=selection.Length>1?"（"+selection.Length+" 项）":"";
+            if(selection.All(SupportsPoster))
+                Option("更新原站封面"+suffix,"\uE72C",()=>RefreshPosters(selection),!updatingCovers);
             Option("仅移出列表"+suffix,"\uE711",()=>RemoveRows(selection.Contains),selection.All(item=>item.Removable));
             Option("删除任务和文件"+suffix,"\uE74D",()=>ShowDelete(selection));
             menu.IsOpen=true;
@@ -766,8 +770,8 @@ namespace Qingzhou {
                     }
                 }));
                 var result=await Task.Run(()=>Engine.Run(jobConfig,r.Url,dest,r.Data.WorkTag,token,progress,r.Meter,r.Data.RetryUnverified,
-                    url=>win.Dispatcher.BeginInvoke(new Action(()=>{
-                        if(!token.IsCancellationRequested && rows.Contains(r))r.RequestCover(url,jobConfig);
+                    (url,bytes)=>win.Dispatcher.BeginInvoke(new Action(()=>{
+                        if(!token.IsCancellationRequested && rows.Contains(r))r.RequestCover(url,jobConfig,bytes);
                     }))));
                 if(result.Title!=null)r.Data.Title=result.Title;
                 if(result.Error==null && !result.Skipped)

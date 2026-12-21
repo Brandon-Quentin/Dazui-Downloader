@@ -507,6 +507,7 @@
             <DockPanel Name="NormalTools" Margin="1,0,0,0" LastChildFill="False">
           <Button Name="Start" Height="39" Style="{StaticResource Accent}" Tag="&#xE768;" Content="全部开始" ToolTip="开始待下载任务，继续所有已暂停的任务"/>
           <Button Name="PauseAll" Height="39" Background="#FFFFFF" BorderBrush="#D4DED9" Margin="9,0,7,0" Padding="14,0" Content="全部暂停" Tag="&#xE769;" ToolTip="暂停下载中和排队中的任务，保留分片"/>
+              <Button Name="RefreshPosters" DockPanel.Dock="Right" Content="更新封面" Tag="&#xE72C;" Style="{StaticResource Quiet}" ToolTip="联网获取所有已完成 Pornhub 视频的原站封面，不重新下载视频。也可选中任务后右键更新。"/>
               <Button Name="Clear" DockPanel.Dock="Right" Content="清除已完成" Tag="&#xE74D;" Style="{StaticResource Quiet}" ToolTip="清除已完成任务，保留文件和下载历史"/>
               <Button Name="Orphans" DockPanel.Dock="Right" Content="清理残留" Tag="&#xE75C;" Style="{StaticResource Quiet}" ToolTip="检查已移出列表的任务留下的下载分片"/>
               <Button Name="Retry" DockPanel.Dock="Right" Content="重试失败" Tag="&#xE72C;" Style="{StaticResource Quiet}" ToolTip="重试全部失败任务"/>

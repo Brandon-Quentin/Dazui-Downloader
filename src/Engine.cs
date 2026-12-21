@@ -189,7 +189,8 @@ namespace Qingzhou {
             return "\"" + Regex.Replace(value, "(\\\\*)\"","$1$1\\\"").TrimEnd('\\') +
                 new string('\\',2*(value.Length-value.TrimEnd('\\').Length)) + "\"";
         }
-        internal static bool PreferHls(string url) {
+        internal static bool PreferHls(string url) => IsPornHub(url);
+        internal static bool IsPornHub(string url) {
             var host=new Uri(url).IdnHost.TrimEnd('.');
             // This site's direct MP4 may return HTTP 474 even when its HLS stream is available.
             return host.Equals("pornhub.com",StringComparison.OrdinalIgnoreCase) ||
@@ -236,10 +237,15 @@ namespace Qingzhou {
             }
             if(options.CanSubs && options.Get("Subs")!="off")
                 args.AddRange(new[]{"-o","subtitle:"+Path.Combine(temp.Replace("%","%%"),"captions.%(ext)s")});
-            if(options.Cover && options.CanCover)
+            // Use the extractor's own session and thumbnail selection. Keep the file in the job sandbox.
+            if(IsPornHub(url))args.Add("--write-thumbnail");
+            if(IsPornHub(url) || (options.Cover && options.CanCover))
                 args.AddRange(new[]{"-o","thumbnail:"+Path.Combine(temp.Replace("%","%%"),"cover.%(ext)s")});
             if(!c.Turbo) args.AddRange(new[]{"--sleep-interval","3","--max-sleep-interval","10"});
             if(c.Safari) args.AddRange(new[]{"--impersonate","safari"});
+            return YtProcess(args,temp);
+        }
+        static ProcessStartInfo YtProcess(List<string> args,string temp){
             var info = new ProcessStartInfo {
                 FileName=Path.Combine(Files.Tools,"yt-dlp.exe"),Arguments=string.Join(" ",args.Select(Quote)),
                 WorkingDirectory=Files.Tools,UseShellExecute=false,CreateNoWindow=true,
@@ -254,9 +260,48 @@ namespace Qingzhou {
             return info;
         }
 
+        // Explicit refresh of an existing item. No download archive, media, subtitles or post-processing.
+        internal static (string url,byte[] bytes) PosterOnly(Config c,string url,CancellationToken cancel){
+            if(!IsPornHub(url))throw new ArgumentException();
+            string temp=Path.Combine(Files.Temp,"qz-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temp);
+            try{
+                var args=new List<string>{
+                    "--ignore-config","--no-update","--no-cache-dir","--no-playlist","--playlist-end","1",
+                    "--proxy",ProxyRoute.Resolve(c,url),"--socket-timeout","10","--retries","1","--extractor-retries","1",
+                    "--skip-download","--write-thumbnail","--ignore-no-formats-error","--encoding","utf-8",
+                    "--print","before_dl:Q_COVER:%(thumbnail)j","-o","thumbnail:"+Path.Combine(temp.Replace("%","%%"),"cover.%(ext)s"),
+                    "-a","-"
+                };
+                if(c.Safari)args.AddRange(new[]{"--impersonate","safari"});
+                string browser=c.Cookies?.BrowserFor(url,c.SkipCheck);
+                if(browser!=null)args.AddRange(new[]{"--cookies-from-browser",browser});
+                else{
+                    string cookie=c.Cookies?.Prepare(url,temp,c.SkipCheck);
+                    if(cookie!=null)args.AddRange(new[]{"--cookies",cookie});
+                }
+                using(var stop=CancellationTokenSource.CreateLinkedTokenSource(cancel))
+                using(var group=new ProcessGroup())
+                using(var p=new Process{StartInfo=YtProcess(args,temp)}){
+                    stop.CancelAfter(40000);
+                    cancel.ThrowIfCancellationRequested();
+                    p.Start();group.Attach(p);
+                    using(stop.Token.Register(group.Dispose)){
+                        string address=null;
+                        p.OutputDataReceived+=(o,e)=>{if(e.Data!=null && e.Data.StartsWith("Q_COVER:"))address=Unquote(e.Data.Substring(8));};
+                        p.BeginOutputReadLine();p.BeginErrorReadLine();
+                        p.StandardInput.WriteLine(new Uri(url).AbsoluteUri);
+                        p.StandardInput.Close();p.WaitForExit();
+                        stop.Token.ThrowIfCancellationRequested();
+                        return (address,Covers.Staged(temp));
+                    }
+                }
+            }finally{Files.CleanTemp(temp);}
+        }
+
         static string Unquote(string s) {try{return Files.Json().Deserialize<string>(s);}catch{return s;}}
         public static Result Run(Config config,string url,string destination,string tag,CancellationToken cancel,
-                                 Action<string,double,string> report,Transfer meter,bool retryUnverified=false,Action<string> cover=null) {
+                                 Action<string,double,string> report,Transfer meter,bool retryUnverified=false,Action<string,byte[]> cover=null) {
             if(!string.IsNullOrEmpty(tag) && !Regex.IsMatch(tag,@"^qz-[a-f0-9]{12}-$"))
                 throw new InvalidDataException("任务标识无效");
             string temp=Path.Combine(Files.Temp,"qz-"+Guid.NewGuid().ToString("N"));
@@ -301,17 +346,22 @@ namespace Qingzhou {
             catch(UnauthorizedAccessException){return path;}
         }
         static Result Download(Config config,string url,string destination,CancellationToken cancel,
-                                 Action<string,double,string> report,string temp,string tag,Transfer meter,Action<string> cover) {
+                                 Action<string,double,string> report,string temp,string tag,Transfer meter,Action<string,byte[]> cover) {
             var r=new Result();
             string last="", error="", httpStatus="";
-            bool silent=false;
+            bool silent=false,receivedPoster=false;
+            bool nativePoster=IsPornHub(url) && cover!=null;
             object gate=new object();
             DataReceivedEventHandler parse=(o,e)=>{
                 var s=e.Data?.Trim();
                 if(string.IsNullOrEmpty(s) || cancel.IsCancellationRequested) return;
                 lock(gate) {
                     if(s.StartsWith("Q_COVER:")){
-                        cover?.Invoke(Unquote(s.Substring(8)));
+                        // yt-dlp moves the thumbnail to its final template only after postprocessing.
+                        byte[] bytes=nativePoster?(Covers.Staged(temp) ??
+                            (string.IsNullOrEmpty(tag)?null:Covers.Staged(destination,tag))):null;
+                        receivedPoster=bytes!=null;
+                        cover?.Invoke(Unquote(s.Substring(8)),bytes);
                         return;
                     }
                     last=s;
@@ -374,6 +424,8 @@ namespace Qingzhou {
                 }
             }
             cancel.ThrowIfCancellationRequested();
+            if(nativePoster && !receivedPoster && Covers.Staged(temp) is byte[] finalPoster)
+                cover(null,finalPoster);
             // A cached fragment is not a skipped video. An after_move event for
             // this job's own tagged file confirms a full output was produced.
             if(r.Skipped && r.ExitCode==0 && !string.IsNullOrEmpty(tag) && File.Exists(r.FileName)
