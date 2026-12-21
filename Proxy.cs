@@ -66,14 +66,24 @@ namespace Qingzhou {
         void OpenSettings(bool guide){
             OpenModal(true);
             Get<ScrollViewer>("DialogScroll").ScrollToHome();
-            Show("LocationPanel",!guide);Show("DownloadPanel",!guide);
+            Show("SettingsTabs",!guide);Show("SavePanel",!guide);Show("DownloadPanel",!guide);
+            Get<RadioButton>(guide?"NetworkPage":"GeneralPage").IsChecked=true;
+            ChangeSettingsPage();
             guideOnly=guide;showTutorial=false;
             Show("Defaults",!guide);
             Show("SaveProxy",guide);
-            Label("ModalTitle").Text=guide?"代理设置与教程":"下载设置    v"+Release.Version;
+            Label("ModalTitle").Text=guide?"代理设置与教程":"下载设置";
             Fill(config);
         }
+        void ChangeSettingsPage(){
+            bool general=Get<RadioButton>("GeneralPage").IsChecked==true;
+            Show("LocationPanel",general);
+            Show("ConnectionPanel",!general);
+            Get<ScrollViewer>("DialogScroll").ScrollToHome();
+        }
         void SetupProxy(){
+            foreach(string name in new[]{"GeneralPage","NetworkPage"})
+                Get<RadioButton>(name).Checked+=(s,e)=>ChangeSettingsPage();
             foreach(string key in new[]{"ProxyAuto","ProxyManual","ProxyDirect"})
                 Get<RadioButton>(key).Click+=(s,e)=>UpdateProxy();
             Click("RefreshProxy",UpdateProxy);
@@ -137,7 +147,7 @@ namespace Qingzhou {
                 case ProxyStatus.Detected:
                     if(config.SystemProxy){
                         tone="Ready";title="已识别系统代理";
-                        hint=home?"无需设置，直接添加下载任务即可。":"无需设置或保存，关闭此窗口即可开始下载。";
+                        hint=home?"无需设置，可直接下载。":"无需设置，保持代理软件运行即可。";
                     }else{
                         tone="Attention";title="已识别系统代理，待保存";
                         hint=guideOnly?"点击「保存代理设置」后生效，无需填写端口。":"点击下方「保存设置」后生效，无需填写端口。";
@@ -145,19 +155,19 @@ namespace Qingzhou {
                     break;
                 case ProxyStatus.Direct:
                     title=home?"当前使用直连":(Get<RadioButton>("ProxyAuto").IsChecked==true?"系统对该地址使用直连":"直连");
-                    hint=home?"部分网站需要代理，无法下载时请查看右侧教程。":"能直接访问网站时无需代理。需要代理时，先在代理软件中开启「系统代理」。";
+                    hint=home?"需要代理？请查看教程。":"能直接访问网站时无需代理。需要代理时，先在代理软件中开启「系统代理」。";
                     break;
                 case ProxyStatus.Manual:
                     title=home?"已手动设置代理":"手动设置";
-                    hint=home?"请保持代理软件运行。无法下载时请核对端口。":"代理软件在这台电脑上时，只需填端口号。也可填写完整的 HTTP 代理地址。";
+                    hint=home?"请保持代理软件运行。":"代理软件在这台电脑上时，只需填端口号。也可填写完整的 HTTP 代理地址。";
                     break;
                 case ProxyStatus.Unavailable:
                     tone="Attention";title="本机代理端口无响应";
-                    hint=home?"请打开代理软件，再从右侧进入教程重新检测。":detail;
+                    hint=home?"请启动代理软件后重新检测。":detail;
                     break;
                 case ProxyStatus.Error:
                     tone="Attention";title="无法使用系统代理";
-                    hint=home?"请查看右侧教程，检查连接方式或手动填写端口。":detail;
+                    hint=home?"请按下方教程检查端口。":detail;
                     break;
                 default:
                     title="正在检测系统代理";hint="正在读取 Windows 代理设置…";

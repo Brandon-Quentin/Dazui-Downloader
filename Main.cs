@@ -38,7 +38,6 @@ namespace Qingzhou {
             get=>marked;
             set{ if(marked==value)return;marked=value;PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(Marked))); }
         }
-        public string Tint => Done?"#DFF5ED":Tab==4?"#FDE9E5":Tab==5?"#FFF1D8":Tab==2?"#E8F9CF":"#EFF2F0";
         public bool Removable => Tab!=2;
         public bool ActionEnabled => State!="暂停中";
         public bool CanStart => State=="待下载" || State=="已暂停" || State=="失败";
@@ -47,6 +46,12 @@ namespace Qingzhou {
         double value;
         public string Speed {get;private set;}="";
         public string SpeedShort => Speed.Split('·')[0].Trim();
+        public string Remaining {
+            get{
+                int split=Speed.IndexOf('·');
+                return split<0?"":Speed.Substring(split+1).Trim();
+            }
+        }
         public Transfer Meter {get;set;}
         public double BytesPerSecond => Meter?.Rate??0;
         public void RefreshSpeed(){
@@ -54,12 +59,12 @@ namespace Qingzhou {
             Speed=Meter.Describe(value);
             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs("Speed"));
             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs("SpeedShort"));
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(Remaining)));
         }
-        public GridLength Fill => new GridLength(Math.Max(value,0),GridUnitType.Star);
-        public GridLength Rest => new GridLength(100-Math.Max(value,0),GridUnitType.Star);
+        public double Fraction => Math.Max(0,value)/100;
         public string Percent => value<0?"—":value.ToString("0.#")+"%";
-        public string Ink => Done?"#1A7C5E":Tab==4?"#BF4340":Tab==5?"#9A6719":Tab==2?"#406B13":"#51635B";
-        public string Bar => Done?"#53AD93":Tab==4?"#D66C68":Tab==5?"#D7A454":Tab==2?"#84BE2B":"#94A89A";
+        public string Ink => Done?"#536E63":Tab==4?"#B34134":Tab==5?"#94601C":Tab==2?"#087152":"#64736C";
+        public string Bar => Done?"#AEC9BD":Tab==4?"#C85B50":Tab==5?"#D3A24D":Tab==2?"#16805F":"#99AFA5";
         public string Icon => Done?"\uE838":Tab==4?"\uE72C":CanStart?"\uE768":"\uE769";
         public string ActionText => Done?"定位":Tab==4?"重试":Tab==5?"继续":CanStart?"开始":"暂停";
         public string Tip => Done?"打开所在文件夹":State=="排队中"?"暂停排队":ActionText+"此任务";
@@ -109,7 +114,7 @@ namespace Qingzhou {
         ListBox List => Get<ListBox>("Rows");
         bool Modal => Get<Grid>("Overlay").Visibility==Visibility.Visible;
         void Show(string key,bool visible) => Get<FrameworkElement>(key).Visibility=visible?Visibility.Visible:Visibility.Collapsed;
-        void Click(string key,Action action) => Btn(key).Click+=(o,e)=>action();
+        void Click(string key,Action action) => Btn(key).Click+=(o,e)=>{AnimatePause((Button)o);action();};
         void Tell(string message,bool bad=false) {
             Label("Status").Text=message;
             Label("Status").ToolTip=message;
@@ -166,7 +171,7 @@ namespace Qingzhou {
             history.Load(rows.Select(r=>r.Data));
             
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
-                win=(Window)XamlReader.Load(stream);
+                win=LoadInterface(stream);
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png"))
                 Get<Image>("Brand").Source=System.Windows.Media.Imaging.BitmapFrame.Create(stream,
                     System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
@@ -203,9 +208,12 @@ namespace Qingzhou {
             List.ItemsSource=view;
             tabs=new[]{"All","Waiting","Running","Done","Error","Paused"}.Select(Get<RadioButton>).ToArray();
             SetupWorkspace();
+            ArmMotion();
             foreach(var b in tabs) b.Checked+=(s,e)=>{
                 MarkVisible(false);
                 tab=Array.IndexOf(tabs,s);
+                MarkTab(true);
+                Motion.Arrive(List,8);
                 Update();
                 if(List.Items.Count>0)List.ScrollIntoView(List.Items[0]);
             };
@@ -220,6 +228,8 @@ namespace Qingzhou {
             win.Closing+=OnClosing;
             win.Closed+=(s,e)=>{lifetime.Cancel();clipboard.Stop();refresh.Stop();meter.Stop();};
             Click("Paste",()=>Paste(false));
+            Click("EmptyPaste",()=>Paste(false));
+            Click("EmptyImport",Import);
             Click("Import",Import);
             Click("Add",()=>{if(string.IsNullOrWhiteSpace(Input.Text)) Paste(false); else AddTyped();});
             Click("ClearInput",()=>Input.Clear());
@@ -282,7 +292,7 @@ namespace Qingzhou {
             List.AddHandler(ButtonBase.ClickEvent,new RoutedEventHandler((s,e)=>{
                 if(e.OriginalSource is CheckBox check && check.Name=="Choose"){UpdateSelection();return;}
                 if(!(e.OriginalSource is Button b) || !(b.DataContext is Row item)) return;
-                if(b.Name=="Act") Act(item);
+                if(b.Name=="Act"){AnimatePause(b);Act(item);}
                 else if(b.Name=="More") ShowMenu(item,b);
             }));
             List.PreviewMouseRightButtonUp+=(s,e)=>{
@@ -301,7 +311,7 @@ namespace Qingzhou {
             List.KeyDown+=(s,e)=>{
                 if(!(List.SelectedItem is Row item) || e.OriginalSource is ButtonBase)return;
                 if(e.Key==Key.Enter)Details(item);
-                else if(e.Key==Key.Space)Act(item);
+                else if(e.Key==Key.Space){AnimatePause(RowButton(item));Act(item);}
                 else if(e.Key==Key.C && Keyboard.Modifiers==ModifierKeys.Control)CopyLink(item);
                 else return;
                 e.Handled=true;
@@ -363,19 +373,29 @@ namespace Qingzhou {
             Label("VersionLabel").Text="当前版本    v"+Release.Version+"    ·    Windows x64";
             Btn("Updates").ToolTip="当前版本 v"+Release.Version+"，检查更新或前往 GitHub";
             Get<Grid>("Root").SizeChanged+=(s,e)=>{
-                bool narrow=e.NewSize.Width<1060;
-                Get<Border>("SearchPanel").Width=Math.Min(240,Math.Max(116,e.NewSize.Width-(narrow?766:835)));
-                Show("SearchKey",e.NewSize.Width>=1000 && string.IsNullOrEmpty(Box("Search").Text));
-                ((ColumnDefinition)win.FindName("RailWidth")).Width=new GridLength(narrow?194:232);
-                ((RowDefinition)win.FindName("MastHeight")).Height=new GridLength(e.NewSize.Height<670?108:124);
-                Get<Grid>("Workspace").Margin=new Thickness(narrow?15:24,0,narrow?15:24,0);
+                bool narrow=e.NewSize.Width<1060,shortWindow=e.NewSize.Height<726;
+                Get<Grid>("Root").Tag=shortWindow?"Short":"Regular";
+                Get<Border>("SearchPanel").Width=Math.Min(232,Math.Max(136,e.NewSize.Width-780));
+                Show("SearchKey",!narrow && string.IsNullOrEmpty(Box("Search").Text));
+                ((RowDefinition)win.FindName("MastHeight")).Height=new GridLength(shortWindow?177:210);
+                var side=narrow?18:33;
+                Get<Grid>("Cockpit").Margin=new Thickness(0,0,side,22);
+                Get<DockPanel>("InputRow").Margin=new Thickness(side,0,0,19);
+                Get<Grid>("Workspace").Margin=new Thickness(narrow?15:26,0,narrow?15:26,0);
+                Get<UniformGrid>("TabStrip").Width=Math.Min(684,Math.Max(520,e.NewSize.Width-466));
+                Get<Viewbox>("EmptyArt").Height=shortWindow?75:112;
+                Get<Grid>("Graph").Width=narrow?103:150;
+                Get<Grid>("Graph").Height=shortWindow?32:42;
+                Label("TotalRate").FontSize=shortWindow?22:28;
+                Get<Border>("HomeProxy").Width=narrow?273:298;
+                Btn("Import").Content=narrow?"TXT":"导入 TXT";
             };
             List.SizeChanged+=(s,e)=>List.Tag=e.NewSize.Width<780?"Compact":"Wide";
             var search=Box("Search");
             search.TextChanged+=(s,e)=>{
                 query=search.Text.Trim();
                 Show("SearchHint",search.Text.Length==0);
-                Show("SearchKey",search.Text.Length==0 && win.ActualWidth>=1000);
+                Show("SearchKey",search.Text.Length==0 && win.ActualWidth>=1060);
                 Show("ResetSearch",search.Text.Length!=0);
                 MarkVisible(false);
                 Update();
@@ -456,24 +476,31 @@ namespace Qingzhou {
         }
         void UpdateSpeed() {
             double rate=active.Keys.Sum(r=>r.BytesPerSecond);
+            Get<Slipstream>("Flow").Live=Busy;
             Label("TotalRate").Text=Transfer.Format(rate);
             Label("Mode").Text=config.Turbo?$"{(scheduler.Auto?"自适应":"固定")}  {scheduler.Slots}任务 × {scheduler.Threads}分片":"标准模式";
             if(!Busy && speeds.Count==0)Plot(0);
         }
         void Update() {
-            view.Refresh();
+            // Refreshing an unchanged view recycles the button while its pedal is moving.
+            int shown=0;
+            bool refresh=false;
             int[] n=new int[tabs.Length];
             foreach(var r in rows) {
-                if(r.Marked && !Visible(r))r.Marked=false;
-                if(Matches(r)){n[r.Tab]++;n[0]++;}
+                bool match=Matches(r);
+                if(match){n[r.Tab]++;n[0]++;}
+                if(match && (tab==0 || r.Tab==tab)){
+                    if(!refresh && (shown>=List.Items.Count || List.Items[shown]!=r))refresh=true;
+                    shown++;
+                }else if(r.Marked)r.Marked=false;
             }
-            Label("Heading").Text=tabs[tab].Content.ToString();
-            Label("ResultCount").Text=n[tab].ToString();
+            if(refresh || shown!=List.Items.Count)view.Refresh();
             UpdateSelection();
             for(int i=0;i<tabs.Length;i++) tabs[i].DataContext=n[i].ToString();
             Show("Empty",n[tab]==0);
             Label("EmptyLine").Text=query.Length>0?"当前分类没有匹配的任务":new[]{"还没有下载任务","暂无待下载任务","暂无进行中的任务","还没有完成的任务","没有下载失败的任务","暂无暂停的任务"}[tab];
-            Show("EmptyHelp",tab==0 && query.Length==0);
+            Show("EmptyActions",tab==0 && query.Length==0 && n[tab]==0);
+            Show("ColumnsHeader",n[tab]!=0);
             UpdateSpeed();
             Btn("Clear").IsEnabled=rows.Any(r=>r.Done);
             Btn("Retry").IsEnabled=rows.Any(r=>r.Tab==4) && !pausingAll;
@@ -630,8 +657,17 @@ namespace Qingzhou {
                 FontFamily=win.FontFamily,FontSize=13,MinWidth=192,Style=(Style)win.FindResource("RoundMenu")};
             void Option(string caption,string symbol,Action click,bool enabled=true) {
                 var item=new MenuItem{Header=caption,IsEnabled=enabled,Style=(Style)win.FindResource("RoundOption"),
-                    Icon=new TextBlock{FontFamily=new FontFamily("Segoe MDL2 Assets"),Text=symbol,FontSize=14}};
-                item.Click+=(s,e)=>{if(rows.Contains(r))click();};
+                    Icon=symbol=="\uE769"?(object)new Brake{Width=28,Height=28}
+                        :new TextBlock{FontFamily=new FontFamily("Segoe MDL2 Assets"),Text=symbol,FontSize=14}};
+                if(item.Icon is Brake pedal){
+                    item.MouseEnter+=(s,e)=>pedal.Touch=true;
+                    item.MouseLeave+=(s,e)=>pedal.Touch=false;
+                }
+                item.Click+=(s,e)=>{
+                    if(!rows.Contains(r))return;
+                    if(item.Icon is Brake && r.Icon==symbol)AnimatePause(RowButton(r));
+                    click();
+                };
                 menu.Items.Add(item);
             }
             if(r.Done && history.Find(r.Url)!=null)Option("找回历史文件","\uE721",()=>RecoverFromRow(r));
@@ -789,7 +825,7 @@ namespace Qingzhou {
         }
         void OpenModal(bool settings) {
             SetMainEnabled(false);
-            Label("ModalTitle").Text=settings?"下载设置    v"+Release.Version:"任务详情";
+            Label("ModalTitle").Text=settings?"下载设置":"任务详情";
             Show("ConfigBody",settings);Show("InfoBody",!settings);Show("Overlay",true);
             Btn("Dismiss").Focus();
         }
@@ -811,6 +847,7 @@ namespace Qingzhou {
             Box("DetailMessage").Text=error??(r.State=="已跳过"?"去重记录中已有此视频，或本地已有同名文件。":
                 (r.Data.FileName!=null?Files.Absolute(r.Data.FileName):r.Data.Folder!=null?Files.Absolute(r.Data.Folder):config.Destination(r.Data.AddedDay)));
             Btn("DetailAction").Content=r.State=="已跳过" && r.Data.FileName==null?"关闭":r.Tip;
+            Btn("DetailAction").Tag=r.Icon=="\uE769"?r.Icon:null;
             Btn("DetailAction").IsEnabled=r.ActionEnabled && !pausingAll;
         }
         void SetupDialogs() {

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="cover.png" width="100%" alt="Dazui Downloader, a Windows desktop app for yt-dlp, with a live batch download queue">
   <p><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="#supported-sites">Supported sites</a> · <a href="#upgrades-and-migration">Upgrades</a> · <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases">Releases</a></p>
-  <sub>v1.7.0 · Windows 10 / 11 x64 · .NET Framework 4.8 · <a href="LICENSE">MIT</a></sub>
+  <sub>v1.8.0 · Windows 10 / 11 x64 · .NET Framework 4.8 · <a href="LICENSE">MIT</a></sub>
 </div>
 
 # Dazui Downloader
@@ -11,7 +11,7 @@
 <p align="center">
   <img src="progress.gif" width="100%" alt="A Maextro V800 moves with the download. Clicking Pause breaks the brake pedal at its upper mount and stops the car.">
   <br>
-  <sub>v1.8.0 preview · Download progress and pause animation (simulated task)</sub>
+  <sub>v1.8.0 · Download progress and pause animation (simulated task)</sub>
 </p>
 
 ## Download
@@ -33,9 +33,13 @@ The full installer checks the bundled files against SHA-256 hashes without going
 
 > **Duplicate imports move the original file by default.** When the history and local file match, the file moves to the new import date's folder. The previous folder retains no copy. Disable **重复导入时移动原文件** on the home screen to leave the original in place and skip the duplicate download.
 
+![Dazui Downloader main window](preview.png)
+
+<p align="center"><sub>v1.8.0 · Simulated tasks showing filters, transfer speed and progress.</sub></p>
+
 ![Public videos from Bilibili, YouTube, Weibo, Dailymotion and Niconico downloading in Dazui](main.png)
 
-The cover and queue example use real public-video tasks recorded in v1.6.0. Transfer rates depend on the source and network. Personal paths and proxy addresses are hidden.
+The cover and the screenshot directly above use real public-video tasks recorded in v1.6.0. Transfer rates depend on the source and network. Personal paths and proxy addresses are hidden.
 
 ## Supported sites
 
@@ -51,9 +55,9 @@ These examples were tested with public samples. Availability can change with sit
 
 ## Network and sign-in
 
-The banner above the URL box shows the current connection mode. A green check beside **已识别系统代理** means Windows proxy settings were detected. No further configuration is needed. Detection does not guarantee that a particular site is accessible.
+The area to the right of the link field shows the current connection mode. A green check beside **已识别系统代理** means Windows proxy settings were detected. No further configuration is needed. Detection does not guarantee that a particular site is accessible.
 
-![Connection banner showing the system proxy and the setup guide](connection.png)
+![Connection status showing the system proxy and the setup guide](connection.png)
 
 If the site works directly, keep the current settings. If you need a proxy, turn on System Proxy in your proxy client. Open **代理设置与教程** (Proxy guide), choose **跟随系统** (Follow Windows) and click **重新检测** (Detect again). If the status says **待保存**, save the change.
 
@@ -73,9 +77,13 @@ For a local client, choose **手动设置** (Manual) and enter only the actual m
 
 </details>
 
-Under **设置 → 网站登录状态**, select Edge, Chrome or Firefox to use your own signed-in session for matching HTTPS requests. Browser protection can restrict access. You can also import a Netscape-format cookies file. Both options are off by default and apply only to the current session. Never share cookies, private links or your running data directory.
+Under **设置 → 网络与登录 → 网站登录状态**, select Edge, Chrome or Firefox to use your own signed-in session for matching HTTPS requests. Browser protection can restrict access. You can also import a Netscape-format cookies file. Both options are off by default and apply only to the current session. Never share cookies, private links or your running data directory.
+
+<p align="center"><img src="network.png" width="510" alt="Network and sign-in settings"></p>
 
 ## Queue and storage
+
+The Maextro V800 follows download progress. Hover over Pause to bring the shoe to the brake pedal. A click sends the pause request immediately and plays a 1.6-second animation of the pedal breaking away from its upper mount. Select Play to resume. Animations are disabled when Windows animations are off or high contrast is on.
 
 - **Import and filter.** Preview duplicates and invalid links before adding tasks. Search by title, domain, URL or date with **Ctrl + F**. Batch actions respect the selected tasks and current filter.
 - **Pause and resume.** Control tasks individually or in groups. Resume support depends on the source. The default is three simultaneous tasks and up to 16 HLS fragments per task. The limits are six tasks and 32 fragments. Adaptive mode can reduce concurrency when transfers slow down.
@@ -92,13 +100,15 @@ Under **设置 → 网站登录状态**, select Edge, Chrome or Firefox to use y
 
 ![Multiple tasks selected](bulk.png)
 
+<p align="center"><sub>v1.8.0 · Batch actions with simulated tasks</sub></p>
+
 <p align="center"><img src="delete.png" width="558" alt="Review file count, total size and Recycle Bin selection before deleting"></p>
 
 </details>
 
 ## Upgrades and migration
 
-Dazui checks GitHub for a newer stable release at startup. It waits for confirmation before downloading or installing an update. Open **检查更新** at the bottom left to check again.
+Dazui checks GitHub for a newer stable release at startup. It waits for confirmation before downloading or installing an update. Open **检查更新** at the top right to check again.
 
 - **软件内更新** downloads the installer and checks its size, SHA-256 and version. Pause active tasks before choosing **重启并安装** (Restart and install).
 - **前往 GitHub** opens the [latest release](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest). When upgrading from v1.6.x or earlier, exit the old version and run the installer in the existing directory.
