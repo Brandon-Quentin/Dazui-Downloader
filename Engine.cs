@@ -63,6 +63,18 @@ namespace Qingzhou {
     public class Config {
         public string Folder {get;set;} = "下载";
         public bool Daily {get;set;} = true;
+        public bool MoveOnImport {get;set;} = true;
+        public DownloadOptions Defaults {get;set;} = new DownloadOptions();
+        public Config ForJob(Job job) {
+            // Resume the same format and file name, including partial files from older versions.
+            if(job.Options==null)
+                job.Options=job.Folder!=null || !string.IsNullOrEmpty(job.WorkTag) || job.LastPercent>0
+                    ? new DownloadOptions() : Defaults;
+            var copy=(Config)MemberwiseClone();
+            copy.Defaults=job.Options;
+            return copy;
+        }
+        internal SiteCookies Cookies;
         public bool UseProxy {get;set;} = false;
         public string Proxy {get;set;} = "";
         public bool Safari {get;set;} = true;
@@ -82,6 +94,7 @@ namespace Qingzhou {
     }
 
     public class Job {
+        public DownloadOptions Options {get;set;}
         public bool RetryUnverified {get;set;}
         public double LastPercent {get;set;}
         public string WorkTag {get;set;}
@@ -156,7 +169,6 @@ namespace Qingzhou {
         public bool Skipped;
         public string FileName,Error,Title,Digest,ArchiveId;
         public double Duration;
-        public bool Audio;
         public int ExitCode;
     }
 
@@ -165,34 +177,47 @@ namespace Qingzhou {
             return "\"" + Regex.Replace(value, "(\\\\*)\"","$1$1\\\"").TrimEnd('\\') +
                 new string('\\',2*(value.Length-value.TrimEnd('\\').Length)) + "\"";
         }
-        internal static string FormatFor(string url) {
-            const string original="b[protocol=https]/bv*+ba/b";
+        internal static bool PreferHls(string url) {
             var host=new Uri(url).IdnHost.TrimEnd('.');
             // This site's direct MP4 may return HTTP 474 even when its HLS stream is available.
-            if (host.Equals("pornhub.com",StringComparison.OrdinalIgnoreCase) ||
-                host.EndsWith(".pornhub.com",StringComparison.OrdinalIgnoreCase))
-                return "b[protocol^=m3u8]/bv[protocol^=m3u8]+ba[protocol^=m3u8]/"+original;
-            return original;
+            return host.Equals("pornhub.com",StringComparison.OrdinalIgnoreCase) ||
+                host.EndsWith(".pornhub.com",StringComparison.OrdinalIgnoreCase);
+        }
+        internal static string FormatFor(string url) {
+            const string original="b[protocol=https][acodec!=?none]/bv*+ba[acodec!=?none]/b[acodec!=?none]";
+            return PreferHls(url)?"b[protocol^=m3u8][acodec!=?none]/bv[protocol^=m3u8]+ba[protocol^=m3u8][acodec!=?none]/"+original:original;
         }
         static ProcessStartInfo StartInfo(Config c,string folder,string temp,string url,string tag,int threads) {
+            var options=c.Defaults;
             int connections=Math.Min(16,threads);
             string aria=$"aria2c:-x {connections} -s {connections} -k 1M --file-allocation=none --human-readable=false --summary-interval=1 --show-console-readout=true";
             if(c.SkipCheck) aria+=" --check-certificate=false";
+            if(options.Get("Rate")!="off")aria+=" --max-download-limit="+options.Get("Rate");
+            if(options.Get("Timeout")!="30")aria+=" --timeout="+options.Get("Timeout")+" --connect-timeout="+options.Get("Timeout");
+            if(options.Get("Retries")!="10")aria+=" --max-tries="+(int.Parse(options.Get("Retries"),CultureInfo.InvariantCulture)+1);
             var args = new List<string> {
                 "--ignore-config","--no-update","--no-cache-dir","--proxy", c.UseProxy ? c.Proxy : "",
-                "-f",FormatFor(url),"--merge-output-format","mp4",
-                "-o", Path.Combine(folder.Replace("%","%%"),tag+"%(title).150B.%(ext)s"),
+                "-o", Path.Combine(folder.Replace("%","%%"),tag+options.Template+".%(ext)s"),
                 "--windows-filenames","--trim-filenames","200","--no-overwrites","--download-archive",Path.Combine(temp,"pending.txt"),
                 "--concurrent-fragments",threads.ToString(CultureInfo.InvariantCulture),"--downloader","m3u8:native","--downloader","http,dash:aria2c",
-                "--downloader-args",aria,"--retries","10","--fragment-retries","20","--file-access-retries","5",
+                "--downloader-args",aria,"--retries",options.Get("Retries"),"--fragment-retries",options.Get("Fragments"),"--file-access-retries",options.Get("Access"),
                 "--retry-sleep","fragment:exp=2:60","--sleep-requests",c.Turbo?"0.5":"2",
-                "--socket-timeout","30","--abort-on-unavailable-fragments","--abort-on-error","--no-playlist",
+                "--socket-timeout",options.Get("Timeout"),"--abort-on-unavailable-fragments","--abort-on-error","--no-playlist",
                 "--ffmpeg-location",Files.Tools,"--encoding","utf-8","--no-color","--newline",
-                "--print","before_dl:Q_EXPECT:%(duration)s|%(acodec)s",
+                "--print","before_dl:Q_EXPECT:%(duration)s",
                 "--print","before_dl:Q_TITLE:%(title)j","--print","after_move:Q_FILE:%(filepath)j",
                 "--progress-template","download:Q_STAT:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.status)s|%(info.format_id)s",
                 "--progress-delta","0.4","--no-simulate","--no-quiet","--progress","-a","-"
             };
+            options.Append(args,url);
+            if(options.Get("Mode")!="video")
+                args.AddRange(new[]{"--print","after_filter:Q_ACODECS:%(formats.:.acodec)j"});
+            string cookie=c.Cookies?.Prepare(url,temp,c.SkipCheck);
+            if(cookie!=null)args.AddRange(new[]{"--cookies",cookie});
+            if(options.CanSubs && options.Get("Subs")!="off")
+                args.AddRange(new[]{"-o","subtitle:"+Path.Combine(temp.Replace("%","%%"),"captions.%(ext)s")});
+            if(options.Cover && options.CanCover)
+                args.AddRange(new[]{"-o","thumbnail:"+Path.Combine(temp.Replace("%","%%"),"cover.%(ext)s")});
             if(!c.Turbo) args.AddRange(new[]{"--sleep-interval","3","--max-sleep-interval","10"});
             if(c.Safari) args.AddRange(new[]{"--impersonate","safari"});
             var info = new ProcessStartInfo {
@@ -227,7 +252,7 @@ namespace Qingzhou {
                 if(r.Error==null && !r.Skipped) {
                     report(null,100,"正在校验");
                     try {
-                        r.Digest=Media.Verify(r.FileName,r.Duration,r.Audio,cancel);
+                        r.Digest=Media.Verify(r.FileName,r.Duration,config.Defaults.Get("Mode")!="video",cancel,config.Defaults.AudioOnly);
                         using(var input=File.OpenRead(archive)){
                             input.Seek(offset,SeekOrigin.Begin);
                             using(var reader=new StreamReader(input))r.ArchiveId=reader.ReadToEnd().Trim();
@@ -259,6 +284,7 @@ namespace Qingzhou {
                                  Action<string,double,string> report,string temp,string tag,Transfer meter) {
             var r=new Result();
             string last="", error="", httpStatus="";
+            bool silent=false;
             object gate=new object();
             DataReceivedEventHandler parse=(o,e)=>{
                 var s=e.Data?.Trim();
@@ -270,10 +296,13 @@ namespace Qingzhou {
                         if(status.Success)httpStatus=status.Groups[1].Value;
                     }
                     if(s.IndexOf("retrying",StringComparison.OrdinalIgnoreCase)>=0 || s.Contains("HTTP Error 429"))meter.Retry();
-                    if(s.StartsWith("Q_EXPECT:")){
-                        string[] meta=s.Substring(9).Split('|');
-                        double.TryParse(meta[0],NumberStyles.Float,CultureInfo.InvariantCulture,out r.Duration);
-                        r.Audio=meta.Length>1 && meta[1]!="none" && meta[1]!="NA" && meta[1]!="";
+                    if(s.StartsWith("Q_ACODECS:")){
+                        try {
+                            var codecs=Files.Json().Deserialize<string[]>(s.Substring("Q_ACODECS:".Length));
+                            silent=codecs!=null && codecs.Length>0 && codecs.All(x=>x=="none");
+                        } catch(ArgumentException){} catch(InvalidOperationException){}
+                    } else if(s.StartsWith("Q_EXPECT:")){
+                        double.TryParse(s.Substring(9),NumberStyles.Float,CultureInfo.InvariantCulture,out r.Duration);
                     } else if (s.StartsWith("Q_TITLE:")) {
                         r.Title=Unquote(s.Substring(8)); report(r.Title,0,"准备下载");
                     } else if (s.StartsWith("Q_FILE:")) {
@@ -327,6 +356,10 @@ namespace Qingzhou {
             if (r.ExitCode!=0 || error!="" || (!r.Skipped && !File.Exists(r.FileName))) {
                 r.Error=error!=""?error:last.StartsWith("Q_") || last==""?"未检测到完整的下载文件，请检查链接和代理。":last;
                 if(httpStatus!="" && r.Error.Contains("aria2c exited")) r.Error="HTTP "+httpStatus+"  ·  "+r.Error;
+                if(silent && Failure.Format(r.Error))r.Error=Failure.Silent;
+                if(config.Cookies!=null && r.Error!=Failure.Silent)
+                    r.Error=Failure.Format(r.Error)?"Requested format is not available":Failure.SafePrefix+Failure.Describe(r.Error);
+                else r.Error=Regex.Replace(r.Error,@"https?://\S+","[链接]");
                 if(r.Error.Length>1600) r.Error=r.Error.Substring(0,1600);
             }
             return r;

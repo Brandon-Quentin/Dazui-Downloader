@@ -42,7 +42,7 @@ namespace Qingzhou {
                     string kind;
                     if(!seen.Add(key))kind="批内重复";
                     else if(row!=null && row.Tab==2)kind="已在队列";
-                    else if(known!=null)kind=History.Exists(known)?"已下载":"待找回";
+                    else if(known!=null)kind=!History.Exists(known)?"待找回":config.MoveOnImport?"已下载":"保留原位";
                     else if(row==null)kind="新增";
                     else if(row.Tab==4 || (row.State=="待下载" && row.Data.AddedDay!=day))kind="更新";
                     else kind="已在队列";
@@ -68,7 +68,9 @@ namespace Qingzhou {
             int n=previewItems.Count(x=>x.Apply);
             string day=config.Daily?reviewDay+" 目录":"当前目录";
             Label("ReviewHint").Text=previewItems.Any(x=>x.Kind=="已下载")?
-                "确认后，已下载的文件将移动到"+day+"，同目录文件不动。重复、无效和待找回项将跳过。":
+                "已下载的原文件将移至"+day+"，原目录不留副本。同目录文件不动。":
+                previewItems.Any(x=>x.Kind=="保留原位")?
+                "已关闭重复导入时移动原文件。已下载的文件保留在原目录，不会重复下载。":
                 "新增和更新的任务将加入"+day+"。重复、无效和待找回项将跳过。";
             Btn("AcceptImport").IsEnabled=n>0;
             Btn("AcceptImport").Content=(afterStart?"确认并开始":"确认导入")+"  "+n;
@@ -125,12 +127,12 @@ namespace Qingzhou {
                 cts.Token.ThrowIfCancellationRequested();
                 string digest=saved.Digest;
                 if(path==null || (!reviewing && History.Exists(saved))){
-                    var pick=new OpenFileDialog{Title="请选择原视频文件",Filter="视频文件|*.mp4;*.webm;*.mkv;*.mov;*.flv;*.m4v;*.ts|所有文件|*.*"};
+                    var pick=new OpenFileDialog{Title="请选择原文件",Filter="媒体文件|*.mp4;*.webm;*.mkv;*.mov;*.flv;*.avi;*.m4v;*.ts;*.mp3;*.m4a;*.opus;*.ogg;*.aac;*.wav;*.flac|所有文件|*.*"};
                     if(pick.ShowDialog(win)!=true){Notify("已取消找回，原记录已保留。");return false;}
                     path=pick.FileName;
                     if(new FileInfo(path).Length!=saved.Bytes)throw new IOException("文件大小不符，未更改记录。");
                     Notify("正在校验所选文件…");
-                    digest=await Task.Run(()=>Media.Verify(path,0,false,cts.Token));
+                    digest=await Task.Run(()=>Media.Verify(path,0,false,cts.Token,saved.AudioOnly));
                     cts.Token.ThrowIfCancellationRequested();
                     if(string.IsNullOrEmpty(saved.Digest) && MessageBox.Show(win,
                         "旧记录没有文件指纹。所选视频大小一致，请确认它是原文件。\n\n"+Path.GetFileName(path),

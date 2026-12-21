@@ -18,6 +18,7 @@ namespace Qingzhou {
         public long Bytes { get; set; }
         public string DownloadedAt { get; set; }
         public string LastPasteDay { get; set; }
+        public bool AudioOnly {get;set;}
     }
 
     // Keep successful downloads independent of the visible task list and yt-dlp's ID archive.
@@ -131,21 +132,21 @@ namespace Qingzhou {
             string key=Key(j.Url);
             var previous=Find(j.Url);
             index[key]=new SavedVideo {
-                Digest=digest,ArchiveId=archiveId,ModifiedUtc=info.LastWriteTimeUtc.Ticks,
+                Digest=digest,ArchiveId=archiveId,ModifiedUtc=info.LastWriteTimeUtc.Ticks,AudioOnly=j.Options?.AudioOnly==true,
                 Url=j.Url, Title=j.Title, FileName=Files.Portable(info.FullName), Bytes=info.Length,
                 DownloadedAt=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), LastPasteDay=j.AddedDay
             };
             if(persist)try{Save();}catch{if(previous==null)index.Remove(key);else index[key]=previous;throw;}
         }
 
-        public SavedVideo Reuse(string link,string folder,string day,out bool moved) {
+        public SavedVideo Reuse(string link,string folder,string day,bool moveOnImport,out bool moved) {
             moved=false;
             if(!index.TryGetValue(Key(link),out var saved))return null;
             string path=Files.Absolute(saved.FileName);
             var info=new FileInfo(path);
             if(!Exists(saved))
                 throw new IOException("历史文件找不到或大小已改变，未移动。原路径为 "+path);
-            if(string.Equals(info.DirectoryName.TrimEnd('\\'),folder.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))
+            if(!moveOnImport || string.Equals(info.DirectoryName.TrimEnd('\\'),folder.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))
                 return saved;
 
             Directory.CreateDirectory(folder);

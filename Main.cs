@@ -116,19 +116,12 @@ namespace Qingzhou {
             Get<System.Windows.Shapes.Ellipse>("Dot").Fill=bad?Brushes.IndianRed:new SolidColorBrush(Color.FromRgb(25,180,135));
         }
         void Warn(string message) => MessageBox.Show(win,message,"大嘴下载器",MessageBoxButton.OK,MessageBoxImage.Warning);
-        public static string Reason(string error) {
-            string s=(error??"").ToLowerInvariant();
-            if(s.Contains("完整性校验"))return "文件校验失败，点击查看原因";
-            if(s.Contains("http 474") || s.Contains("http error 474")) return "服务器拒绝了媒体请求（474）";
-            if(s.Contains("aria2c exited with code 22") && !s.Contains("http ")) return "服务器响应异常，点击右侧重试";
-            if(s.Contains("proxy")) return "请检查代理是否已启动或关闭代理";
-            if(s.Contains("unsupported url")) return "暂不支持这个链接";
-            if(s.Contains("403")) return "网站拒绝访问（403）";
-            if(s.Contains("404")) return "链接不存在（404）";
-            if(s.Contains("timed out") || s.Contains("timeout")) return "连接超时，请检查网络";
-            if(s.Contains("login") || s.Contains("sign in")) return "网站需要登录";
-            if(s.Contains("certificate")) return "证书校验失败";
-            return "点击视频信息查看详情";
+        public static string Reason(string error) => Failure.Describe(error);
+        SiteCookies pendingCookies;
+        void PreviewCookies(SiteCookies value){
+            pendingCookies=value;
+            Label("CookieState").Text=value==null?"未启用  ·  仅限本次运行":$"已选择 {value.Count} 个站点  ·  仅限本次运行";
+            Btn("ClearCookies").IsEnabled=value!=null;
         }
 #if !TEST
         [STAThread] public static void Main() {
@@ -149,6 +142,7 @@ namespace Qingzhou {
 #endif
         void Init() {
             config=Files.Read<Config>(Files.Settings);
+            if(config.Defaults==null)config.Defaults=new DownloadOptions();
             scheduler.Reset(config);
             var legacyFiles=new List<Row>();
             foreach(var j in Files.Read<List<Job>>(Files.Queue)) {
@@ -176,7 +170,7 @@ namespace Qingzhou {
                     foreach(var r in legacyFiles){
                         string name=r.Data.FileName;
                         try{
-                            var hash=await Task.Run(()=>Media.Verify(Files.Absolute(name),0,false,lifetime.Token));
+                            var hash=await Task.Run(()=>Media.Verify(Files.Absolute(name),0,false,lifetime.Token,r.Data.Options?.AudioOnly==true));
                             if(!rows.Contains(r) || r.State!="已跳过" || name!=r.Data.FileName)continue;
                             history.Remember(r.Data,true,hash);r.Set("已完成");
                         }catch(OperationCanceledException){return;}
@@ -244,6 +238,21 @@ namespace Qingzhou {
                 if(e.Data.GetData(DataFormats.FileDrop) is string[] files) ImportFiles(files);
                 else if(e.Data.GetData(DataFormats.UnicodeText) is string text) Add(text);
             };
+            var move=Check("MoveOnImport");
+            move.IsChecked=config.MoveOnImport;
+            move.Click+=(s,e)=>{
+                bool old=config.MoveOnImport;
+                config.MoveOnImport=move.IsChecked==true;
+                try{
+                    Files.Save(Files.Settings,config);
+                    Tell(config.MoveOnImport
+                        ?"已开启，重复导入时移动原文件，原目录不留副本"
+                        :"已关闭，重复导入时保留原文件，不会重复下载");
+                }catch(Exception ex){
+                    config.MoveOnImport=old;move.IsChecked=old;
+                    Tell("开关未保存，已恢复原设置。"+ex.Message,true);
+                }
+            };
             Check("Monitor").Checked+=(s,e)=>{
                 lastClipboard=GetClipboardSequenceNumber(); clipboard.Start(); Tell("正在监听新复制的链接，加入后请点击开始下载");
             };
@@ -293,6 +302,7 @@ namespace Qingzhou {
                 e.Handled=true;
             };
             SetupDialogs();
+            SetupOptions();
             SetupImport();
             meter.Tick+=(s,e)=>{
                 double rate=0;int retries=0;bool measuring=false;
@@ -345,7 +355,8 @@ namespace Qingzhou {
             Label("VersionLabel").Text="v"+Release.Version;
             Get<Grid>("Root").SizeChanged+=(s,e)=>{
                 bool narrow=e.NewSize.Width<1060;
-                ((ColumnDefinition)win.FindName("RailWidth")).Width=new GridLength(narrow?186:210);
+                ((ColumnDefinition)win.FindName("RailWidth")).Width=new GridLength(narrow?194:232);
+                ((RowDefinition)win.FindName("MastHeight")).Height=new GridLength(e.NewSize.Height<670?108:124);
                 Get<Grid>("Workspace").Margin=new Thickness(narrow?15:24,0,narrow?15:24,0);
             };
             List.SizeChanged+=(s,e)=>List.Tag=e.NewSize.Width<780?"Compact":"Wide";
@@ -534,7 +545,7 @@ namespace Qingzhou {
             string folder=config.Destination(day);
             var lookup=rows.GroupBy(r=>History.Key(r.Url)).ToDictionary(g=>g.Key,g=>g.First());
             var seen=new HashSet<string>(StringComparer.Ordinal);
-            int count=0,dupes=0,moved=0,present=0,problems=0;
+            int count=0,dupes=0,moved=0,present=0,kept=0,problems=0;
             string issue=null;
             foreach(string s in Links.Parse(text)) {
                 string key=History.Key(s);
@@ -542,8 +553,9 @@ namespace Qingzhou {
                 lookup.TryGetValue(key,out var row);
                 if(row!=null && row.Tab==2){dupes++;continue;}
                 try {
-                    var known=history.Reuse(s,folder,day,out bool relocated);
+                    var known=history.Reuse(s,folder,day,config.MoveOnImport,out bool relocated);
                     if(known!=null) {
+                        if(!config.MoveOnImport){kept++;continue;}
                         if(row==null) {
                             row=new Row(new Job{Url=s});
                             rows.Add(row);
@@ -579,7 +591,8 @@ namespace Qingzhou {
             }
             var notes=new List<string>();
             if(count>0) notes.Add("已加入 "+count+" 项"+(Busy?"，可单独开始":""));
-            if(moved>0) notes.Add("已移到今日目录 "+moved+" 项");
+            if(moved>0) notes.Add("已移至"+(config.Daily?day:"当前")+"目录 "+moved+" 项");
+            if(kept>0) notes.Add("已下载 "+kept+" 项，保留原位，不重复下载");
             if(present>0) notes.Add("当前目录已有 "+present+" 项");
             if(dupes>0) notes.Add("队列重复 "+dupes+" 项");
             if(problems>0) notes.Add(problems+" 项未移动，"+issue);
@@ -676,6 +689,7 @@ namespace Qingzhou {
         async void RunOne(Row r,CancellationTokenSource source) {
             var token=source.Token;
             try {
+                var jobConfig=config.ForJob(r.Data);
                 if(r.Data.Folder==null && string.IsNullOrEmpty(r.Data.WorkTag))
                     r.Data.WorkTag="qz-"+Guid.NewGuid().ToString("N").Substring(0,12)+"-";
                 string dest=r.Data.Folder==null?config.Destination(r.Data.AddedDay):Files.Absolute(r.Data.Folder);
@@ -687,12 +701,16 @@ namespace Qingzhou {
                         if(renamed)Update();
                     }
                 }));
-                var result=await Task.Run(()=>Engine.Run(config,r.Url,dest,r.Data.WorkTag,token,progress,r.Meter,r.Data.RetryUnverified));
+                var result=await Task.Run(()=>Engine.Run(jobConfig,r.Url,dest,r.Data.WorkTag,token,progress,r.Meter,r.Data.RetryUnverified));
                 if(result.Title!=null)r.Data.Title=result.Title;
                 if(result.Error==null && !result.Skipped)
                     result.FileName=Engine.Publish(result.FileName,r.Data.WorkTag);
                 if(!string.IsNullOrEmpty(result.FileName))r.Data.FileName=Files.Portable(result.FileName);
                 if(result.Error!=null){
+                    if(r.Data.LastPercent==0 && (Failure.Format(result.Error) || result.Error==Failure.Silent)){
+                        // No transfer started. A retry can use a less restrictive profile.
+                        r.Data.Options=null;r.Data.WorkTag=null;r.Data.Folder=null;
+                    }
                     if(result.Error.Contains("校验") && !string.IsNullOrEmpty(r.Data.WorkTag)){
                         r.Data.WorkTag=null;r.Data.Folder=null;r.Data.RetryUnverified=true;
                     }
@@ -742,7 +760,7 @@ namespace Qingzhou {
                 else Tell("文件不存在或已被移动",true);
             } catch(Exception ex) {Warn(ex.Message);}
         }
-        void CloseModal() {ClearImport();Show("Overlay",false);detail=null;SetMainEnabled(true);}
+        void CloseModal() {pendingCookies=null;ClearImport();Show("OptionsBody",false);Show("Overlay",false);detail=null;SetMainEnabled(true);}
         void SetMainEnabled(bool value) {
             var root=Get<Grid>("Root");
             root.Children[0].IsEnabled=root.Children[1].IsEnabled=value;
@@ -763,7 +781,12 @@ namespace Qingzhou {
             Label("DetailName").Text=r.Name;
             Label("DetailState").Text=r.State+"    ·    "+new Uri(r.Url).Host;
             Box("DetailLink").Text=r.Url;
-            Box("DetailMessage").Text=r.Data.Error??(r.State=="已跳过"?"去重记录中已有此视频，或本地已有同名文件。":
+            string error=r.Data.Error;
+            if(!string.IsNullOrEmpty(error)) {
+                string summary=Reason(error);
+                error=summary==error || error==Failure.Silent || error.StartsWith(Failure.SafePrefix)?summary:summary+"\n\n"+error;
+            }
+            Box("DetailMessage").Text=error??(r.State=="已跳过"?"去重记录中已有此视频，或本地已有同名文件。":
                 (r.Data.FileName!=null?Files.Absolute(r.Data.FileName):r.Data.Folder!=null?Files.Absolute(r.Data.Folder):config.Destination(r.Data.AddedDay)));
             Btn("DetailAction").Content=r.State=="已跳过" && r.Data.FileName==null?"关闭":r.Tip;
             Btn("DetailAction").IsEnabled=r.ActionEnabled && !pausingAll;
@@ -778,6 +801,14 @@ namespace Qingzhou {
             Click("Settings",()=>{Fill(config);OpenModal(true);});
             Click("ChangeDir",()=>{Fill(config);OpenModal(true);Box("PathBox").Focus();Box("PathBox").SelectAll();});
             Click("Defaults",()=>Fill(new Config()));
+            Click("ClearCookies",()=>PreviewCookies(null));
+            Click("ImportCookies",()=>{
+                var picker=new OpenFileDialog{Title="导入本站 Cookie（Netscape 格式）",Filter="Cookie 文本文件|*.txt;*.cookies|所有文件|*.*"};
+                if(picker.ShowDialog(win)!=true)return;
+                try {PreviewCookies(SiteCookies.Load(picker.FileName));}
+                catch(InvalidDataException ex){Warn(ex.Message);}
+                catch(Exception){Warn("无法读取 Cookie 文件，请检查文件权限和格式。");}
+            });
             Click("Save",()=>{
                 try {
                     var c=ReadFields();
@@ -785,6 +816,7 @@ namespace Qingzhou {
                        proxy.Scheme!="http" || proxy.UserInfo!="" || proxy.Host=="" || proxy.PathAndQuery!="/"
                        || proxy.Fragment!="" || c.Proxy.Any(char.IsWhiteSpace)))
                         throw new InvalidDataException("请填写有效的 HTTP 代理，例如 http://localhost:8080");
+                    if(c.Cookies!=null && c.SkipCheck)throw new InvalidDataException("使用 Cookie 时请关闭「跳过 aria2c 证书校验」。");
                     Directory.CreateDirectory(Files.Absolute(c.Folder));
                     Files.Save(Files.Settings,c);
                     bool change=c.Folder!=config.Folder || c.Daily!=config.Daily;
@@ -816,6 +848,7 @@ namespace Qingzhou {
                 (Path.IsPathRooted(folder) && !Regex.IsMatch(folder,@"^(?:[A-Za-z]:[\\/]|\\\\[^\\])")))
                 throw new InvalidDataException("请填写有效的文件夹路径。");
             return new Config {Folder=Files.Portable(folder),Daily=Check("Daily").IsChecked==true,
+                MoveOnImport=config.MoveOnImport,Defaults=config.Defaults,Cookies=pendingCookies,
                 UseProxy=Check("ProxyOn").IsChecked==true,Proxy=Box("ProxyBox").Text.Trim(),
                 Adaptive=Check("Adaptive").IsChecked==true,Turbo=Check("Turbo").IsChecked==true,Parallel=Get<ComboBox>("Workers").SelectedIndex+1,
                 Fragments=Get<ComboBox>("Fragments").SelectedItem is ComboBoxItem chosen ? int.Parse(chosen.Content.ToString()):16,
@@ -828,6 +861,7 @@ namespace Qingzhou {
             } catch {Label("Preview").Text="请输入有效的文件夹路径";}
         }
         void Fill(Config c) {
+            PreviewCookies(c.Cookies);
             Check("Adaptive").IsChecked=c.Adaptive;
             Check("Turbo").IsChecked=c.Turbo;
             Get<ComboBox>("Workers").SelectedIndex=Math.Max(0,Math.Min(5,c.Parallel-1));

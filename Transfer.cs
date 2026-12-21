@@ -134,7 +134,7 @@ namespace Qingzhou {
         }
         static double Seconds(string value)=>double.TryParse(value,NumberStyles.Float,CultureInfo.InvariantCulture,out double n)&&n>0?n:0;
         static bool HasPackets(Track t)=>long.TryParse(t.nb_read_packets,out var n) && n>0;
-        public static string Verify(string path,double expected,bool audio,CancellationToken token) {
+        public static string Verify(string path,double expected,bool audio,CancellationToken token,bool audioOnly=false) {
             token.ThrowIfCancellationRequested();
             if(!File.Exists(path) || new FileInfo(path).Length<=0)throw new InvalidDataException("完整性校验失败，找不到有效成品。");
             var si=new ProcessStartInfo(Path.Combine(Files.Tools,"ffprobe.exe"),
@@ -152,10 +152,11 @@ namespace Qingzhou {
                 var meta=Files.Json().Deserialize<Metadata>(output.GetAwaiter().GetResult());
                 var video=meta.streams?.FirstOrDefault(t=>t.codec_type=="video" && t.width>0 && HasPackets(t) &&
                     (t.disposition==null || !t.disposition.TryGetValue("attached_pic",out int cover) || cover==0));
-                if(video==null)throw new InvalidDataException("完整性校验失败，没有有效视频流。");
-                if(audio && !meta.streams.Any(t=>t.codec_type=="audio" && HasPackets(t)))
+                var sound=meta.streams?.FirstOrDefault(t=>t.codec_type=="audio" && HasPackets(t));
+                if(!audioOnly && video==null)throw new InvalidDataException("完整性校验失败，没有有效视频流。");
+                if((audioOnly || audio) && sound==null)
                     throw new InvalidDataException("完整性校验失败，缺少预期的音轨。");
-                double duration=Seconds(video.duration);
+                double duration=Seconds((audioOnly?sound:video).duration);
                 if(duration<=0 && meta.format!=null && meta.format.TryGetValue("duration",out var s))duration=Seconds(s);
                 if(duration<=0 || (expected>0 && duration+Math.Max(1,expected*.02)<expected))
                     throw new InvalidDataException($"完整性校验失败，实际时长 {duration:0.0} 秒，预期 {expected:0.0} 秒。");

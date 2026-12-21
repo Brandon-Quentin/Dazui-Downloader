@@ -11,7 +11,7 @@
     <sys:Double x:Key="{x:Static SystemParameters.VerticalScrollBarWidthKey}">10</sys:Double>
     <SolidColorBrush x:Key="Blue" Color="#4D7328"/>
     <SolidColorBrush x:Key="Grey" Color="#69716E"/>
-    <SolidColorBrush x:Key="Iris" Color="#191F1B"/>
+    <SolidColorBrush x:Key="Iris" Color="#142B23"/>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="#444D48"/><Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/>
@@ -47,7 +47,7 @@
     <Style x:Key="Accent" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="{StaticResource Iris}"/>
       <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="16,0"/><Setter Property="Height" Value="38"/>
-      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#383E38"/></Trigger></Style.Triggers>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#254536"/></Trigger></Style.Triggers>
     </Style>
     <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Height" Value="32"/><Setter Property="Padding" Value="9,0"/><Setter Property="FontSize" Value="13"/>
@@ -59,21 +59,21 @@
       <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#36453C"/>
     </Style>
     <Style x:Key="Nav" TargetType="RadioButton">
-      <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#CAD3CE"/>
-      <Setter Property="Height" Value="45"/><Setter Property="Margin" Value="0,2"/>
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#D1DFD7"/>
+      <Setter Property="Height" Value="43"/><Setter Property="Margin" Value="0,2"/>
       <Setter Property="Template"><Setter.Value>
         <ControlTemplate TargetType="RadioButton">
           <Border x:Name="tile" Background="Transparent" CornerRadius="12" Padding="15,0">
             <DockPanel>
               <Path Data="{Binding Tag,RelativeSource={RelativeSource TemplatedParent}}" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,13,0"/>
-              <TextBlock Name="count" DockPanel.Dock="Right" Text="{Binding}" FontFamily="Segoe UI Semibold" Foreground="#9EAEA6" FontSize="13" VerticalAlignment="Center"/>
+              <TextBlock Name="count" DockPanel.Dock="Right" Text="{Binding}" FontFamily="Segoe UI Semibold" Foreground="#A3BBAF" FontSize="13" VerticalAlignment="Center"/>
               <ContentPresenter VerticalAlignment="Center"/>
             </DockPanel>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="Background" Value="#28352F"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="Background" Value="#253D34"/></Trigger>
             <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="tile" Property="Background" Value="#BCF867"/>
+              <Setter TargetName="tile" Property="Background" Value="#C0FA67"/>
               <Setter TargetName="count" Property="Foreground" Value="#293D1B"/>
               <Setter Property="Foreground" Value="#182611"/><Setter Property="FontWeight" Value="Bold"/>
             </Trigger>
@@ -112,6 +112,7 @@
         <ControlTemplate.Triggers>
           <Trigger Property="IsChecked" Value="True"><Setter TargetName="track" Property="Background" Value="#B6F959"/><Setter TargetName="thumb" Property="Fill" Value="#233019"/><Setter TargetName="thumb" Property="HorizontalAlignment" Value="Right"/></Trigger>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="track" Property="Opacity" Value="0.78"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -172,11 +173,29 @@
           <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,15,0" IsHitTestVisible="False"/>
           <Popup Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False" PopupAnimation="Fade">
             <Border CornerRadius="12" Padding="4" BorderBrush="#E0E7E1" BorderThickness="1" Background="White" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" Margin="0,3">
-              <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+              <ScrollViewer MaxHeight="284" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="True">
+                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+              </ScrollViewer>
             </Border>
           </Popup>
         </Grid>
         <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="OptionsTab" TargetType="RadioButton">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#50645A"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <Border Name="base" Height="34" Background="Transparent" CornerRadius="10">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="base" Property="Background" Value="#DEE8DF"/></Trigger>
+          <Trigger Property="IsChecked" Value="True">
+            <Setter TargetName="base" Property="Background" Value="#18382C"/>
+            <Setter Property="Foreground" Value="#C0FA67"/><Setter Property="FontWeight" Value="Bold"/>
+          </Trigger>
+        </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="RoundMenu" TargetType="ContextMenu">
@@ -204,21 +223,38 @@
         </ControlTemplate></Setter.Value></Setter>
       </Style>
   </Window.Resources>
-  <Grid Name="Root" Background="#F5F7F5">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="210" Name="RailWidth"/><ColumnDefinition/></Grid.ColumnDefinitions>
-    <Border Background="#15221E" Padding="15,0">
+  <Grid Name="Root" Background="#F2F6F4">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="232" Name="RailWidth"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Border Padding="15,0">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint=".25,1">
+          <GradientStop Color="#203C32"/><GradientStop Color="#12251F" Offset=".29"/><GradientStop Color="#10201D" Offset="1"/>
+        </LinearGradientBrush>
+      </Border.Background>
       <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="94"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="72"/></Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,2">
-          <Image Name="Brand" Width="46" Height="46" RenderOptions.BitmapScalingMode="HighQuality"/>
-          <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-            <TextBlock Text="大嘴下载器" FontSize="18" FontWeight="Bold" Foreground="#FBFFFD"/>
-            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-              <TextBlock Text="遥遥领先" FontSize="12" FontWeight="Bold" Foreground="#C3FA75"><TextBlock.RenderTransform><SkewTransform AngleX="-10"/></TextBlock.RenderTransform></TextBlock>
-              <Path Fill="#C3FA75" Data="M0,0 H3.5 L7,4 L3.5,8 H0 L3.5,4Z M6,0 H9.5 L13,4 L9.5,8 H6 L9.5,4Z" Margin="6,1,0,0" VerticalAlignment="Center"/>
+        <Grid.RowDefinitions><RowDefinition Name="MastHeight" Height="124"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="64"/></Grid.RowDefinitions>
+        <Grid Margin="-15,0" ClipToBounds="True" IsHitTestVisible="False">
+          <Path Stretch="Fill" StrokeThickness="1.1" Margin="-4,-3,-5,0" Data="M0,117 C124,128 192,90 237,0 M22,123 C127,128 196,96 237,16 M52,126 C150,127 203,99 237,35 M90,126 C162,124 212,100 237,54 M134,125 Q209,114 237,72 M172,122 Q217,111 237,91">
+            <Path.Stroke><LinearGradientBrush StartPoint="0,.55" EndPoint="1,.6">
+              <GradientStop Color="#07C2FA71"/><GradientStop Color="#08C2FA71" Offset=".67"/><GradientStop Color="#41C2FA71" Offset="1"/>
+            </LinearGradientBrush></Path.Stroke>
+          </Path>
+        </Grid>
+        <Viewbox Margin="2,0" Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Center" HorizontalAlignment="Left">
+          <Grid Width="198" Height="74" TextOptions.TextFormattingMode="Ideal">
+            <Image Name="Brand" Width="70" Height="70" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <StackPanel VerticalAlignment="Center" Margin="82,0,0,1">
+              <TextBlock FontSize="31" FontWeight="Bold" Foreground="#FAFFFB" RenderTransformOrigin=".5,.5">
+                <TextBlock.RenderTransform><SkewTransform AngleX="-7"/></TextBlock.RenderTransform>大嘴<Run FontSize="16" Foreground="#ECF5EE" Text=" 下载器"/></TextBlock>
+              <StackPanel Orientation="Horizontal" Margin="1,1,0,0" RenderTransformOrigin=".5,.5">
+                <StackPanel.RenderTransform><SkewTransform AngleX="-10"/></StackPanel.RenderTransform>
+                <TextBlock Text="遥遥领先" FontSize="21" FontWeight="Bold" Foreground="#C0FC67"/>
+                <Path Fill="#C0FC67" Data="M0,15 L4,0 H9 L5,15Z M8,15 L12,0 H17 L13,15Z" Margin="6,2,0,0" VerticalAlignment="Center"/>
+                <Path Fill="#70964F" Data="M0,15 L4,0 H9 L5,15Z" Margin="-1,2,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
             </StackPanel>
-          </StackPanel>
-        </StackPanel>
+          </Grid>
+        </Viewbox>
         <StackPanel Grid.Row="1">
           <RadioButton Name="All" Style="{StaticResource Nav}" Content="全部任务" Tag="M2 2 H9 V9 H2 Z M14 2 H21 V9 H14 Z M2 14 H9 V21 H2 Z M14 14 H21 V21 H14 Z" IsChecked="True"/>
           <RadioButton Name="Running" Style="{StaticResource Nav}" Content="下载中" Tag="M12 2 V15 M6 9 L12 15 L18 9 M2 15 V19 Q2 21 4 21 H20 Q22 21 22 19 V15"/>
@@ -227,21 +263,22 @@
           <RadioButton Name="Done" Style="{StaticResource Nav}" Content="已完成" Tag="M12 2 A10 10 0 1 1 11.99 2 Z M7 12 L10.5 15.5 L17 8"/>
           <RadioButton Name="Error" Style="{StaticResource Nav}" Content="失败" Tag="M12 2 A10 10 0 1 1 11.99 2 Z M12 7 V13 M12 16.5 V17"/>
         </StackPanel>
-        <Border Grid.Row="3" Background="#20332C" CornerRadius="16" Padding="15,14,15,12" ToolTip="每秒记录一次总速度，曲线最多显示最近 60 秒。速度按最近 10 秒的新增字节估算。">
+        <Border Grid.Row="3" Background="#1A332C" BorderBrush="#2D483E" BorderThickness="1" CornerRadius="16" Padding="14,12,14,11" ToolTip="每秒记录一次总速度，曲线最多显示最近 60 秒。速度按最近 10 秒的新增字节估算。">
           <StackPanel>
             <DockPanel>
-              <TextBlock Text="总下载速度" Foreground="#CCDCD1" FontSize="12"/>
+              <Path Stroke="#BBF767" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M0,9 H3 L6,2 L10,14 L13,7 H17" VerticalAlignment="Center" Margin="0,0,7,0"/>
+              <TextBlock Text="总下载速度" Foreground="#EDF7EF" FontSize="12"/>
               <TextBlock Text="60 s" FontFamily="Segoe UI" Foreground="#A8BDB1" FontSize="12" HorizontalAlignment="Right"/>
             </DockPanel>
-            <TextBlock Name="TotalRate" FontFamily="Segoe UI Semibold" FontSize="21" Foreground="#F8FFF6" Margin="0,3,0,0"/>
+            <TextBlock Name="TotalRate" FontFamily="Segoe UI Semibold" FontSize="23" Foreground="#F8FFF6" Margin="0,3,0,0"/>
             <Grid Height="44" Margin="0,9,0,9" ClipToBounds="True">
-              <Path Data="M0 0 H150 M0 22 H150 M0 44 H150" StrokeThickness="1" Stroke="#33463E" Stretch="Fill"/>
+              <Path Data="M0 0 H150 M0 22 H150 M0 44 H150" StrokeThickness="1" Stroke="#304B40" Stretch="Fill"/>
               <Viewbox Stretch="Fill">
                 <Canvas Width="150" Height="44">
                   <Polygon Name="AreaPlot"><Polygon.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#52B3FA6A"/><GradientStop Color="#02B3FA6A" Offset="1"/>
+                    <GradientStop Color="#65B3FA6A"/><GradientStop Color="#02B3FA6A" Offset="1"/>
                   </LinearGradientBrush></Polygon.Fill></Polygon>
-                  <Polyline Name="RatePlot" Stroke="#BCF867" StrokeThickness="1.9" StrokeLineJoin="Round"/>
+                  <Polyline Name="RatePlot" Stroke="#C0FA67" StrokeThickness="1.7" StrokeLineJoin="Round"/>
                 </Canvas>
               </Viewbox>
             </Grid>
@@ -258,10 +295,13 @@
       <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition Height="62"/><RowDefinition Height="48"/><RowDefinition/><RowDefinition Height="40"/></Grid.RowDefinitions>
       <DockPanel>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <TextBlock Name="Heading" FontSize="23" FontWeight="Bold" Foreground="#17251E"/>
-          <Border Background="#E5EBE5" CornerRadius="9" Padding="8,2" Margin="10,1,0,0" VerticalAlignment="Center">
-            <TextBlock Name="ResultCount" Foreground="#475C4D" FontFamily="Segoe UI Semibold" FontSize="13"/>
+          <TextBlock Name="Heading" FontSize="24" FontWeight="Bold" Foreground="#13261F"/>
+          <Border Background="#DEEBE2" CornerRadius="9" Padding="8,2" Margin="10,1,0,0" VerticalAlignment="Center">
+            <TextBlock Name="ResultCount" Foreground="#365946" FontFamily="Segoe UI Semibold" FontSize="13"/>
           </Border>
+            <Button Name="Options" Height="34" FontSize="13" Padding="12,0" Tag="&#xE9E9;" Margin="14,0,0,0"
+                    Content="下载参数  ·  自动" Background="#FFFFFF" BorderBrush="#D4E0D8" Foreground="#244735"
+                    ToolTip="默认下载参数 · 画质、格式、音轨、字幕和传输" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="13,0,-11,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
           <Button Name="Minimize" Style="{StaticResource Caption}" Tag="&#xE921;" ToolTip="最小化"/>
@@ -286,10 +326,10 @@
           </Style.Triggers></Style></Border.Style>
           <DockPanel LastChildFill="True" Margin="19,0,7,0">
             <Path Stroke="#457252" StrokeThickness="2.25" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Height="18" Width="18" Stretch="Uniform" VerticalAlignment="Center" Data="M10,7 L14,3 A5.8,5.8 0 0 1 22,11 L18,15 M15,18 L11,22 A5.8,5.8 0 0 1 3,14 L7,10 M8,17 L17,8"/>
-            <Button Name="Add" DockPanel.Dock="Right" Content="加入队列" Tag="&#xE710;" FontWeight="Bold" Height="44" Padding="21,0" Background="#BDFC59" Foreground="#141C10" Margin="10,0,0,0" ToolTip="加入队列  Enter / Ctrl+Enter"/>
+            <Button Name="Add" DockPanel.Dock="Right" Content="加入队列" Tag="&#xE710;" FontWeight="Bold" Height="44" Padding="21,0" Background="#C0FA67" Foreground="#141C10" Margin="10,0,0,0" ToolTip="加入队列  Enter / Ctrl+Enter"/>
             <Button Name="Import" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="&#xE8E5;" Content="导入 TXT" Foreground="#44574C" ToolTip="选择一个或多个文件  Ctrl+O"/>
             <Button Name="Paste" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="&#xE77F;" Content="粘贴" Foreground="#44574C" ToolTip="从剪贴板直接加入队列"/>
-            <Border DockPanel.Dock="Right" Width="1" Height="19" Margin="13,0,11,0" Background="#DFE6E0"/>
+            <Border DockPanel.Dock="Right" Width="1" Height="19" Margin="13,0,11,0" Background="#DCE6E0"/>
             <Button Name="ClearInput" DockPanel.Dock="Right" Tag="&#xE711;" ToolTip="清空输入框" Visibility="Collapsed" Style="{StaticResource Small}" Foreground="#405247"/>
             <Grid Margin="12,5,0,5">
               <TextBox Name="Input" Padding="0,2" Background="Transparent" Foreground="#1D2C22" CaretBrush="#457525" BorderThickness="0" VerticalContentAlignment="Center" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" MaxLength="2000000" SpellCheck.IsEnabled="False"/>
@@ -299,12 +339,41 @@
         </Border>
         <DockPanel Grid.Row="2" Margin="4,0,4,2">
           <CheckBox DockPanel.Dock="Right" Name="Monitor" Content="监听剪贴板" FontSize="12" VerticalAlignment="Center" Margin="15,0,0,0" ToolTip="仅本次运行有效。复制链接后加入待下载队列。"/>
+          <Border Name="MoveHint" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Padding="9,5" CornerRadius="11" BorderThickness="1"
+                  ToolTipService.InitialShowDelay="220" ToolTipService.ShowDuration="30000" ToolTipService.BetweenShowDelay="0">
+            <Border.ToolTip>
+              <ToolTip Placement="Bottom" VerticalOffset="5" HasDropShadow="False" FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="#F5FCF8">
+                <ToolTip.Template><ControlTemplate TargetType="ToolTip">
+                  <Border Background="#18382C" CornerRadius="13" Padding="15,12" BorderBrush="#345344" BorderThickness="1"><ContentPresenter/></Border>
+                </ControlTemplate></ToolTip.Template>
+                <StackPanel>
+                  <TextBlock Text="再次导入已下载的链接时" FontWeight="Bold" Margin="0,0,0,8"/>
+                  <TextBlock><Run Foreground="#C0FA67" FontWeight="Bold">开启　</Run>原文件移至本次保存目录，原目录不留副本。</TextBlock>
+                  <TextBlock Margin="0,5,0,0"><Run Foreground="#C0FA67" FontWeight="Bold">关闭　</Run>原文件保留在原处，不复制，也不重复下载。</TextBlock>
+                </StackPanel>
+              </ToolTip>
+            </Border.ToolTip>
+            <Border.Style><Style TargetType="Border">
+              <Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#DCE6E0"/>
+              <Style.Triggers><DataTrigger Binding="{Binding IsChecked,ElementName=MoveOnImport}" Value="True">
+                <Setter Property="Background" Value="#ECF8DD"/><Setter Property="BorderBrush" Value="#D7EBBE"/>
+              </DataTrigger></Style.Triggers>
+            </Style></Border.Style>
+            <StackPanel Orientation="Horizontal">
+              <CheckBox Name="MoveOnImport" Content="重复导入时移动原文件" FontSize="13" FontWeight="SemiBold" Foreground="#20422E"
+                        AutomationProperties.HelpText="开启时移动已下载的原文件，原目录不留副本。关闭时保留原位，不重复下载。"/>
+              <Grid Width="18" Height="22" Background="Transparent" Cursor="Help" Margin="6,0,0,0">
+                <Ellipse Width="15" Height="15" Stroke="#50724F" StrokeThickness="1.2"/>
+                <TextBlock Text="?" FontFamily="Segoe UI" FontWeight="Bold" FontSize="12" Foreground="#34573C" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,-1,0,0"/>
+              </Grid>
+            </StackPanel>
+          </Border>
           <Path Stroke="#708175" StrokeThickness="1.3" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,9,0" Data="M1,3 Q1,2 2,2 L6,2 L8.5,4 H15 Q16,4 16,5 V13 Q16,14 15,14 H2 Q1,14 1,13 Z M1,6 H16"/>
           <Button Name="OpenDir" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="打开目录" Foreground="#46574C" FontSize="12" ToolTip="打开当前保存目录"/>
           <Button Name="ChangeDir" ToolTipService.ShowOnDisabled="True" Style="{StaticResource Quiet}" Content="更改" Foreground="#48682F" FontSize="12" DockPanel.Dock="Right"/>
           <TextBlock Name="Dir" Foreground="#607166" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
-        <Border Grid.Row="3" Background="White" CornerRadius="18" BorderThickness="1" BorderBrush="#DFE6E0">
+        <Border Grid.Row="3" Background="White" CornerRadius="18" BorderThickness="1" BorderBrush="#DCE6E0">
           <Grid>
             <Grid.RowDefinitions><RowDefinition Height="65"/><RowDefinition Height="36"/><RowDefinition/></Grid.RowDefinitions>
             <DockPanel Name="NormalTools" Margin="18,0,11,0" LastChildFill="False">
@@ -320,8 +389,8 @@
               <Button Name="Unmark" DockPanel.Dock="Right" Content="取消选择" Style="{StaticResource Quiet}" ToolTip="取消选择  Esc"/>
               <Button Name="CopyChosen" DockPanel.Dock="Right" Tag="&#xE8C8;" Content="复制链接" Style="{StaticResource Quiet}"/>
             </DockPanel>
-            <Border Grid.Row="1" Background="#F5F8F5" BorderBrush="#EDF1ED" BorderThickness="0,1">
-              <Grid Margin="20,0,18,0" TextElement.FontSize="12" TextElement.Foreground="#63746A">
+            <Border Grid.Row="1" Background="#F6F9F7" BorderBrush="#EDF1ED" BorderThickness="0,1">
+              <Grid Margin="20,0,18,0" TextElement.FontSize="12" TextElement.Foreground="#51695D">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="52*"/><ColumnDefinition Width="48*"/><ColumnDefinition Width="95"/><ColumnDefinition Width="109"/></Grid.ColumnDefinitions>
                 <CheckBox Name="MarkAll" Style="{StaticResource Mark}" ToolTip="勾选当前可见的全部任务"/>
                 <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="视频名称"/>
@@ -355,17 +424,16 @@
               <CheckBox Name="Choose" Style="{StaticResource Mark}" IsChecked="{Binding Marked, Mode=TwoWay}" ToolTip="勾选任务"/>
               <Grid Grid.Column="1" Margin="0,0,14,0" ToolTip="{Binding Url}" Cursor="Hand">
                 <Grid Width="36" Height="38" VerticalAlignment="Center" HorizontalAlignment="Left" Name="FileIcon">
-                  <Path x:Name="video" Data="M3 7 Q3 2 8 2 H22 L32 12 V31 Q32 36 27 36 H8 Q3 36 3 31 Z" Fill="#E8EFEB"/>
-                  <Path Data="M22 2 V8 Q22 12 26 12 H32 Z" Fill="#34496142"/>
-                  <Path Fill="#415F4A" Data="M13 16 Q13 14.5 14.5 15.3 L22 19.6 Q23.4 20.5 22 21.4 L14.5 25.7 Q13 26.5 13 25Z"/>
+                  <Rectangle x:Name="video" Width="36" Height="36" RadiusX="11" RadiusY="11" Fill="#E9F0ED"/>
+                  <Path x:Name="playback" Fill="#4D6A5F" Data="M13 13 Q13 11 15 12 L25 18 Q26.5 19 25 20 L15 26 Q13 27 13 25Z"/>
                 </Grid>
                 <StackPanel Margin="46,0,0,0" Name="ItemText" VerticalAlignment="Center">
                   <TextBlock Text="{Binding Name}" Foreground="#222B25" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock Text="{Binding Sub}" Foreground="#69796E" FontSize="12" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Sub}" Foreground="#6B7E73" FontSize="12" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </Grid>
               <Grid Grid.Column="2" Margin="0,0,8,0" VerticalAlignment="Center">
-                <Grid.RowDefinitions><RowDefinition Height="23"/><RowDefinition Height="5"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="23"/><RowDefinition Height="6"/></Grid.RowDefinitions>
                 <TextBlock Text="{Binding Percent}" FontFamily="Segoe UI Semibold" FontSize="13" VerticalAlignment="Top" Foreground="#313A35"/>
                 <TextBlock ToolTip="{Binding Speed}" Foreground="#536D5D" FontSize="12" TextAlignment="Right" Margin="44,1,0,0" TextTrimming="CharacterEllipsis">
                   <TextBlock.Style><Style TargetType="TextBlock">
@@ -373,12 +441,12 @@
                     <Style.Triggers><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="Compact"><Setter Property="Text" Value="{Binding SpeedShort}"/></DataTrigger></Style.Triggers>
                   </Style></TextBlock.Style>
                 </TextBlock>
-                <Border Grid.Row="1" CornerRadius="4" Background="#E6EBE7"/>
+                <Border Grid.Row="1" CornerRadius="4" Background="#E8EFEB"/>
                 <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="{Binding Fill}"/><ColumnDefinition Width="{Binding Rest}"/></Grid.ColumnDefinitions>
                   <Border CornerRadius="4" Background="{Binding Bar}"/>
                 </Grid>
               </Grid>
-              <Border Grid.Column="3" Background="{Binding Tint}" Padding="10,4" CornerRadius="9" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Border Grid.Column="3" Background="{Binding Tint}" Padding="10,4" CornerRadius="12" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock Foreground="{Binding Ink}" Text="{Binding State}" FontSize="12" FontWeight="SemiBold"/>
               </Border>
               <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right">
@@ -387,9 +455,10 @@
               </StackPanel>
             </Grid>
             <DataTemplate.Triggers>
-              <DataTrigger Binding="{Binding State}" Value="下载中"><Setter TargetName="video" Property="Fill" Value="#D9F8AD"/></DataTrigger>
-              <DataTrigger Binding="{Binding Done}" Value="True"><Setter TargetName="video" Property="Fill" Value="#D6F2E8"/></DataTrigger>
-              <DataTrigger Binding="{Binding State}" Value="失败"><Setter TargetName="video" Property="Fill" Value="#FFE5DC"/></DataTrigger>
+              <DataTrigger Binding="{Binding State}" Value="下载中"><Setter TargetName="video" Property="Fill" Value="#DBF9B0"/><Setter TargetName="playback" Property="Fill" Value="#355B13"/></DataTrigger>
+              <DataTrigger Binding="{Binding State}" Value="已暂停"><Setter TargetName="video" Property="Fill" Value="#FFF0D3"/><Setter TargetName="playback" Property="Fill" Value="#995C11"/></DataTrigger>
+              <DataTrigger Binding="{Binding Done}" Value="True"><Setter TargetName="video" Property="Fill" Value="#D9F3EB"/><Setter TargetName="playback" Property="Fill" Value="#167459"/></DataTrigger>
+              <DataTrigger Binding="{Binding State}" Value="失败"><Setter TargetName="video" Property="Fill" Value="#FFE5DC"/><Setter TargetName="playback" Property="Fill" Value="#B84235"/></DataTrigger>
               <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="Compact">
                 <Setter TargetName="FileIcon" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="ItemText" Property="Margin" Value="0"/>
@@ -398,7 +467,12 @@
           </DataTemplate></ListBox.ItemTemplate>
         </ListBox>
         <StackPanel Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
-          <Image Source="{Binding Source,ElementName=Brand}" Width="64" Height="64" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <Grid Width="220" Height="106">
+            <Ellipse Width="106" Height="106" Fill="#F4FAEF"/>
+            <Ellipse Width="90" Height="90" Fill="#E4F5D4"/>
+            <Path Data="M18,63 Q37,59 57,49 M40,66 L55,59 M163,49 Q184,40 201,33 M166,55 L186,47" Stroke="#A8D96B" StrokeThickness="2.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            <Image Source="{Binding Source,ElementName=Brand}" Width="72" Height="72" RenderOptions.BitmapScalingMode="HighQuality"/>
+          </Grid>
           <TextBlock Name="EmptyLine" Text="还没有下载任务" FontSize="17" FontWeight="SemiBold" Foreground="#29332D" HorizontalAlignment="Center" Margin="0,15,0,0"/>
           <TextBlock Name="EmptyHelp" Text="按 Ctrl + V 粘贴链接，单独开始或全部开始" Foreground="#79857F" FontSize="13" HorizontalAlignment="Center" Margin="0,8,0,0"/>
         </StackPanel>
@@ -422,6 +496,127 @@
             <Button Name="Dismiss" DockPanel.Dock="Right" Tag="&#xE8BB;" ToolTip="关闭" Style="{StaticResource Small}"/>
             <TextBlock Name="ModalTitle" Text="下载设置" FontSize="21" FontWeight="Bold" VerticalAlignment="Center"/>
           </DockPanel>
+          <StackPanel Name="OptionsBody" Visibility="Collapsed">
+            <Border Background="#EFF4F1" CornerRadius="13" Padding="4" Margin="0,0,0,16">
+              <UniformGrid Columns="3">
+                <RadioButton Name="VideoPage" Style="{StaticResource OptionsTab}" GroupName="Profile" Content="画质与格式" IsChecked="True"/>
+                <RadioButton Name="SoundPage" Style="{StaticResource OptionsTab}" GroupName="Profile" Content="音轨与字幕"/>
+                <RadioButton Name="FilesPage" Style="{StaticResource OptionsTab}" GroupName="Profile" Content="文件与传输"/>
+              </UniformGrid>
+            </Border>
+            <StackPanel Name="VideoOptions" MinHeight="280">
+              <UniformGrid Columns="2" Margin="-8,0">
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="下载内容" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickMode" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="下载偏好" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickStrategy" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="分辨率" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickResolution" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="分辨率匹配" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickMatch" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="视频容器" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickContainer" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="帧率  ·  fps" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickFps" Height="35" FontSize="13" ToolTip="选择数字即设定帧率上限。选择最高会优先匹配高帧率。"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="优先视频编码" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickVideoCodec" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="优先动态范围" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickRange" Height="35" FontSize="13"/>
+                </StackPanel>
+              </UniformGrid>
+            </StackPanel>
+            <StackPanel Name="SoundOptions" MinHeight="280" Visibility="Collapsed">
+              <Border Background="#EFF6E8" CornerRadius="10" Padding="12,9" Margin="0,0,0,12">
+                <TextBlock Name="AudioCheck" FontSize="12" Foreground="#305136" TextWrapping="Wrap"/>
+              </Border>
+              <StackPanel Margin="0,0,0,12">
+                <TextBlock Text="音质（源音轨）" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                <ComboBox Name="PickSourceQuality" Height="35" FontSize="13" ToolTip="适用于视频和音频下载，按网站提供的音轨选择。"/>
+              </StackPanel>
+              <UniformGrid Columns="2" Margin="-8,0">
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="优先音轨语言" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickLanguage" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="优先音频编码" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickAudioCodec" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="纯音频格式" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickAudioFormat" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="转码音质" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickQuality" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="内嵌字幕" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickSubs" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="字幕语言" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickSubLang" Height="35" FontSize="13"/>
+                </StackPanel>
+              </UniformGrid>
+            </StackPanel>
+            <StackPanel Name="FilesOptions" MinHeight="280" Visibility="Collapsed">
+              <UniformGrid Columns="2" Margin="-8,0">
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="文件命名" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickNaming" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="单任务限速" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickRate" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="下载重试次数" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickRetries" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="分片重试次数" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickFragments" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="文件访问重试次数" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickAccess" Height="35" FontSize="13"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,8,12">
+                  <TextBlock Text="连接超时  ·  秒" FontSize="13" Foreground="#425A4E" Margin="1,0,0,6"/>
+                  <ComboBox Name="PickTimeout" Height="35" FontSize="13"/>
+                </StackPanel>
+              </UniformGrid>
+              <UniformGrid Columns="3" Margin="0,9,0,14">
+                <CheckBox Name="AddMetadata" Content="嵌入元数据" FontSize="13"/>
+                <CheckBox Name="AddChapters" Content="嵌入章节" FontSize="13"/>
+                <CheckBox Name="AddCover" Content="嵌入封面" FontSize="13"/>
+              </UniformGrid>
+            </StackPanel>
+            <Border Background="#F0F6ED" CornerRadius="13" Padding="12,8">
+              <TextBlock Name="OptionsNote" Foreground="#415B46" TextWrapping="Wrap" FontSize="12" LineHeight="19" MinHeight="38" VerticalAlignment="Center"/>
+            </Border>
+            <TextBlock Text="仅影响尚未开始的任务。续传沿用原参数，历史链接仍按原文件去重。" FontSize="12" TextWrapping="Wrap" Foreground="#627267" Margin="1,10,0,0"/>
+            <DockPanel Margin="0,15,0,0">
+              <Button Name="ResetOptions" Content="恢复默认" HorizontalAlignment="Left"/>
+              <Button Name="SaveOptions" Content="保存参数" Style="{StaticResource Accent}" HorizontalAlignment="Right"/>
+            </DockPanel>
+          </StackPanel>
           <StackPanel Name="ConfigBody">
             <TextBlock Text="保存位置" FontWeight="SemiBold"/>
             <DockPanel Margin="0,8,0,10">
@@ -435,6 +630,19 @@
               <CheckBox Name="ProxyOn" Content="使用代理" VerticalAlignment="Center" Margin="0,0,12,0"/>
               <TextBox Name="ProxyBox" IsEnabled="{Binding IsChecked,ElementName=ProxyOn}" ToolTip="HTTP 代理地址"/>
             </DockPanel>
+            <Border Background="#F2F6F3" CornerRadius="14" Padding="14,11" Margin="0,13,0,0">
+              <StackPanel>
+                <DockPanel>
+                  <Button Name="ImportCookies" Content="导入 Cookie" DockPanel.Dock="Right" Height="33" Padding="12,0" Background="#DFF1CF" ToolTip="选择本人导出的 Netscape 格式 cookies.txt，仅导入支持站点的有效条目"/>
+                  <Button Name="ClearCookies" Content="清除" DockPanel.Dock="Right" Height="33" Padding="10,0" Background="Transparent" Margin="0,0,6,0"/>
+                  <StackPanel>
+                    <TextBlock Text="网站登录状态" FontWeight="SemiBold" Foreground="#233822"/>
+                    <TextBlock Name="CookieState" FontSize="12" Foreground="#45604F" Margin="0,3,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <TextBlock Text="仅使用本人导出的站点 Cookie。保存后生效，退出后需重新导入。" Foreground="#52675C" FontSize="12" Margin="0,7,0,0" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
             <Border Background="#F0F5ED" CornerRadius="16" Padding="14,12" Margin="0,15,0,0">
               <DockPanel LastChildFill="False">
                 <CheckBox Name="Turbo" Content="高速模式" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#233822"/>
@@ -456,7 +664,7 @@
             <CheckBox Name="Safari" Content="模拟 Safari 浏览器" Margin="0,15,0,0"/>
             <CheckBox Name="SkipCheck" Content="跳过 aria2c 证书校验（会降低连接安全性）" Margin="0,15,0,16"/>
             <Border Background="#F3F5F2" CornerRadius="15" Padding="12,8">
-              <TextBlock Foreground="#596660" FontSize="12" TextWrapping="Wrap" LineHeight="21" Text="重复粘贴会将已下载的视频移到当天目录。&#x0a;清除已完成任务后，视频和下载历史仍会保留。"/>
+              <TextBlock Foreground="#596660" FontSize="12" TextWrapping="Wrap" LineHeight="21" Text="首页可切换「重复导入时移动原文件」，并设置默认下载参数。&#x0a;清除已完成任务后，文件和下载历史仍会保留。"/>
             </Border>
             <DockPanel Margin="0,14,0,0">
               <Button Name="Defaults" Content="恢复默认" HorizontalAlignment="Left"/>

@@ -2,11 +2,11 @@
   <img src="logo.png" width="76" height="76" alt="大嘴下载器标志">
   <h1>大嘴下载器</h1>
   <p><strong>基于 yt-dlp 的 Windows 在线视频下载器</strong></p>
-  <p>批量下载　·　断点续传　·　历史去重　·　按日期归档</p>
+  <p>批量下载　·　音轨检查　·　断点续传　·　历史去重　·　按日期归档</p>
   <p>
-    <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Setup.exe"><strong>Windows 安装包</strong></a>　·　<a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-win-x64.zip">便携版 ZIP</a>　·　<a href="#sites">支持的网站</a>　·　<a href="#install">升级与迁移</a>
+    <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Setup.exe"><strong>Windows 安装包</strong></a>　·　<a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-win-x64.zip">便携版 ZIP</a>　·　<a href="#sites">网站实测</a>　·　<a href="#install">升级与迁移</a>
   </p>
-  <sub>遥遥领先　·　v1.2.0　·　Windows 10 / 11 x64　·　.NET Framework 4.8</sub>
+  <sub>遥遥领先　·　v1.4.0　·　Windows 10 / 11 x64　·　.NET Framework 4.8</sub>
 </div>
 
 <a id="quickstart"></a>
@@ -17,26 +17,48 @@
 3. **下载**　选择「全部开始」，或勾选指定任务后选择「开始」。
 4. **定位**　下载完成后，选择任务右侧的「定位」查看文件。默认保存至 `下载/YYYYMMDD/`，日期以任务加入时间为准。
 
-> **重复导入会移动原文件。** 默认设置下，若下载历史与本地文件匹配，软件会将原文件移至本次导入日期的目录。原目录不保留副本。
+> **重复导入时移动原文件**　首页开关默认开启。命中本地历史文件时，原文件移到本次导入日期的目录，原目录不保留副本。关闭后保留原位并跳过重复下载。
 
 ![大嘴下载器主界面，包含任务筛选、批量操作、下载进度与速度曲线](main.png)
 
 <p align="center"><sub>界面预览使用虚构任务、示例域名及模拟下载数据。</sub></p>
 
 <a id="sites"></a>
-## 支持的网站与链接类型
+## 网站实测与支持范围
 
-| 来源 | 链接类型 |
+**v1.4.0 · 2026-12-21**　用默认音视频模式测试 35 条公开链接，其中 15 条通过，3 条因无音轨提前停止，未登录网站。通过表示样本已下载到本地，音视频流和时长通过校验，且 FFmpeg 可完整解码。每个结果只代表本次测试的链接与网络环境。
+
+| 实测状态 | 网站或链接类型 | 结果 |
+| --- | --- | --- |
+| 通过 | 哔哩哔哩、YouTube | 各 2 条成功，另有 1 条 YouTube 视频不可用 |
+| 通过 | TikTok、微博、X（Twitter）、Twitch 回放、Pornhub | 各 1 条成功 |
+| 部分通过 | Dailymotion、Niconico | 各 1 条成功，另各有 1 条链接失效或受地区限制 |
+| 通过 | HTTPS 视频文件、HLS、DASH | 4 条成功，其中 DASH 重试后完成 |
+| 音轨受限 | Instagram | 3 条缺少音轨，下载前停止。切换「仅视频」复测其中 1 条成功，另有 1 条未返回媒体 |
+| 未通过 | 抖音、Reddit | 各 2 条分别提示需要有效 Cookie 或账号验证 |
+| 未通过 | 优酷、Vimeo | 优酷 3 条限制播放。Vimeo 6 条涉及登录、授权、格式或 DRM 限制 |
+
+**理论支持，尚未实测**　其他来源可查阅 [yt-dlp 站点列表](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)。上游提供解析器不代表本软件已验证。当前版本面向单个视频页面，播放列表、实时直播和付费内容不在本次测试范围内。仅下载自有或已获授权的内容。
+
+## 登录状态与音轨检查
+
+| 功能 | 使用方式 |
 | --- | --- |
-| 哔哩哔哩、YouTube、优酷、Vimeo、Dailymotion、Niconico | 单个公开视频的播放页 |
-| 抖音、TikTok、微博、X（Twitter）、Instagram、Reddit | 公开的视频帖子或分享链接 |
-| Twitch | 直播回放（VOD） |
-| Pornhub | 单个视频的播放页 |
-| 媒体直链 | HTTP / HTTPS 视频文件、HLS 或 DASH 清单 |
+| 导入 Cookie | 在「设置 → 网站登录状态」选择本人导出的 Netscape 格式 `cookies.txt`，保存设置。选择「清除」并保存可停用 |
+| 音轨检查 | 「视频和音频」模式在选流时排除明确无声的格式。音轨信息未知时，下载完成后再核验。仅需画面可在「下载参数 → 下载内容」选择「仅视频」，再重试未开始传输的任务 |
+| 失败诊断 | 任务列表显示中文原因。点击视频信息查看建议，区分登录验证、地区限制、链接失效、网络故障、格式及权限问题 |
 
-以上示例依据 [yt-dlp 支持列表](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md) 整理，未逐站实测。实际可用性取决于网站规则、访问权限和链接有效期。部分 YouTube 视频需要[额外的运行环境](https://github.com/yt-dlp/yt-dlp/wiki/EJS)。
+> Cookie 默认关闭，仅在本次运行中生效。仅对上表中匹配域名的站点启用，使用 HTTPS 并保持证书校验开启。原文件不改写，登录信息不写入配置和队列。任务期间会在数据目录生成站点临时文件，任务结束时清理。请勿共享 Cookie 文件或运行中的数据目录。
+>
+> 本次使用模拟 Cookie 验证导入、隔离和清除，未验证真实登录后的站点可用性。导入 Cookie 不保证解除访问限制。软件不提供 DRM 解密功能。
 
-当前版本不提供账号登录、Cookie 导入或 DRM 解密功能。请仅下载自有或已获授权的内容。
+<details>
+<summary><strong>查看下载设置与音轨选项</strong></summary>
+
+<img src="settings.png" width="48%" align="top" alt="下载设置和登录状态"> <img src="options.png" width="48%" align="top" alt="音轨检查与字幕参数">
+
+</details>
+
 
 ## 任务管理
 
@@ -85,12 +107,12 @@
 
 暂停下载后可在「设置」中调整参数。建议从单任务、8 个分片开始，逐步提高并发量并比较持续下载速度。软件默认直连，支持 HTTP 代理。
 
-![下载设置，包含保存位置、代理和并发参数](settings.png)
-
 </details>
 
 <details>
 <summary><strong>音视频合并与文件校验</strong></summary>
+
+可选择分辨率、帧率和源音轨音质，三者均提供「最高」选项。暂停续传的任务沿用原参数。
 
 音视频分离时，软件调用 FFmpeg 尝试合并为 MP4。直接下载的文件可能保留原格式。
 
@@ -104,7 +126,7 @@
 | 场景 | 操作说明 |
 | --- | --- |
 | 原目录升级 | 退出旧版，运行安装包并选择原程序目录。保留队列、历史、设置、工具和未完成的下载，旧程序备份至 `历史版本` |
-| 便携版部署 | 解压 [便携版 ZIP](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-win-x64.zip)。压缩包不含下载组件，首次使用需在解压目录中通过 PowerShell 7 运行 `./setup.ps1`，或手动配置组件 |
+| 便携版部署 | 解压 [便携版 ZIP](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-win-x64.zip)。压缩包不含下载组件，首次使用需在解压目录中通过 Windows PowerShell 5.1 或 PowerShell 7 运行 `./setup.ps1`，或手动配置组件 |
 | 跨设备迁移 | 退出程序后复制整个软件目录，包括 `数据`、`工具` 和 `下载`。自定义的外部下载目录需单独迁移 |
 
 队列和历史记录包含原始链接，可能带有访问参数。反馈问题时请隐去链接、文件名、个人路径和代理信息，避免上传运行目录。
@@ -144,7 +166,8 @@
 | [Main.xaml](Main.xaml) 和 [Main.cs](Main.cs) | 界面与任务调度 |
 | [Import.cs](Import.cs) 和 [History.cs](History.cs) | 导入预检、去重、文件找回与归档 |
 | [Engine.cs](Engine.cs) 和 [Transfer.cs](Transfer.cs) | 下载进程、流量统计、并发调节与校验 |
+| [Access.cs](Access.cs) 和 [Preferences.cs](Preferences.cs) | 站点 Cookie、错误分类和下载参数 |
 | [Setup.cs](Setup.cs) 和 [Setup.xaml](Setup.xaml) | 安装程序 |
-| [Brand.xaml](Brand.xaml) 和 [Version.cs](Version.cs) | 图标线稿与版本信息 |
+| [logo.png](logo.png) 和 [Version.cs](Version.cs) | 品牌标志与版本信息 |
 
 </details>
