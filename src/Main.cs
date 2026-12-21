@@ -21,7 +21,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace Qingzhou {
-    internal class Row : INotifyPropertyChanged {
+    internal partial class Row : INotifyPropertyChanged {
         public readonly Job Data;
         public Row(Job item) {
             Data=item;
@@ -29,7 +29,9 @@ namespace Qingzhou {
         }
         public string Url => Data.Url;
         public string Name => string.IsNullOrEmpty(Data.Title) ? Uri.UnescapeDataString(Url.Replace("https://","").Replace("http://","")) : Data.Title;
-        public string Sub => State=="失败" ? Program.Reason(Data.Error) :
+        public long CompletedUtc => Data.CompletedUtc;
+        public string Sub => Done && CompletedUtc>0 && CompletedUtc<=DateTime.MaxValue.Ticks ?
+            new Uri(Url).Host+"   ·   "+new DateTime(CompletedUtc,DateTimeKind.Utc).ToLocalTime().ToString("MM月dd日 HH:mm")+" "+State : State=="失败" ? Program.Reason(Data.Error) :
             new Uri(Url).Host+(DateTime.TryParseExact(Data.AddedDay,"yyyyMMdd",System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.None,out var day)?"   ·   "+day.ToString("MM月dd日"):"");
         public string State => Data.State;
@@ -78,6 +80,8 @@ namespace Qingzhou {
         }
         public void Set(string state,string message=null) {
             Data.State=state; Data.Error=message;
+            if(!Done)Data.CompletedUtc=0;
+            else if(CompletedUtc==0)Data.CompletedUtc=DateTime.UtcNow.Ticks;
             double last=Data.LastPercent;
             Progress(Done?100:state=="下载中" && last<=0?-1:last,state=="下载中"?"正在解析":"");
         }
@@ -212,6 +216,10 @@ namespace Qingzhou {
             foreach(var b in tabs) b.Checked+=(s,e)=>{
                 MarkVisible(false);
                 tab=Array.IndexOf(tabs,s);
+                if(tab==3 || view.SortDescriptions.Count>0)using(view.DeferRefresh()){
+                    view.SortDescriptions.Clear();
+                    if(tab==3)view.SortDescriptions.Add(new SortDescription(nameof(Row.CompletedUtc),ListSortDirection.Descending));
+                }
                 MarkTab(true);
                 Motion.Arrive(List,8);
                 Update();
@@ -343,7 +351,8 @@ namespace Qingzhou {
         bool Matches(Row row) => query.Length==0 ||
             row.Name.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0 ||
             row.Url.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0 || (row.Data.AddedDay??"").Contains(query);
-        bool Visible(Row row) => (tab==0 || row.Tab==tab) && Matches(row);
+        bool InTab(Row row) => tab==0 ? !row.Done : row.Tab==tab;
+        bool Visible(Row row) => InTab(row) && Matches(row);
         IEnumerable<Row> Chosen() => rows.Where(r=>r.Marked && Visible(r));
         IEnumerable<Row> ActionTargets() {
             var chosen=Chosen().ToArray();
@@ -443,6 +452,7 @@ namespace Qingzhou {
                 var pair=batch[i];
                 pending.Remove(pair.Value);pair.Value.Marked=false;
                 if(pair.Value.State=="排队中")pair.Value.Set("已暂停");
+                pair.Value.ForgetCover();
                 rows.RemoveAt(pair.Key);
             }
             SaveQueue();Update();Show("Undo",true);
@@ -454,6 +464,7 @@ namespace Qingzhou {
             var keys=new HashSet<string>(rows.Select(r=>History.Key(r.Url)),StringComparer.Ordinal);
             int count=0;
             foreach(var pair in removed)if(keys.Add(History.Key(pair.Value.Url))){
+                pair.Value.RestoreCover();
                 rows.Insert(Math.Min(pair.Key,rows.Count),pair.Value);count++;
             }
             int duplicates=removed.Count-count;
@@ -488,20 +499,21 @@ namespace Qingzhou {
             int[] n=new int[tabs.Length];
             foreach(var r in rows) {
                 bool match=Matches(r);
-                if(match){n[r.Tab]++;n[0]++;}
-                if(match && (tab==0 || r.Tab==tab)){
-                    if(!refresh && (shown>=List.Items.Count || List.Items[shown]!=r))refresh=true;
+                if(match){n[r.Tab]++;if(!r.Done)n[0]++;}
+                if(match && InTab(r)){
+                    if(tab!=3 && !refresh && (shown>=List.Items.Count || List.Items[shown]!=r))refresh=true;
                     shown++;
                 }else if(r.Marked)r.Marked=false;
             }
-            if(refresh || shown!=List.Items.Count)view.Refresh();
+            if(refresh || shown!=List.Items.Count || (tab==3 && List.Items.Cast<Row>().Any(r=>!Visible(r))))view.Refresh();
             UpdateSelection();
             for(int i=0;i<tabs.Length;i++) tabs[i].DataContext=n[i].ToString();
             Show("Empty",n[tab]==0);
-            Label("EmptyLine").Text=query.Length>0?"当前分类没有匹配的任务":new[]{"还没有下载任务","暂无待下载任务","暂无进行中的任务","还没有完成的任务","没有下载失败的任务","暂无暂停的任务"}[tab];
+            Label("EmptyLine").Text=query.Length>0?"当前分类没有匹配的任务":new[]{n[3]>0?"当前任务已处理完毕，可前往「已完成」查看":"还没有下载任务","暂无待下载任务","暂无进行中的任务","还没有完成的任务","没有下载失败的任务","暂无暂停的任务"}[tab];
             Show("EmptyActions",tab==0 && query.Length==0 && n[tab]==0);
             Show("ColumnsHeader",n[tab]!=0);
             UpdateSpeed();
+            Show("Clear",tab==3);
             Btn("Clear").IsEnabled=rows.Any(r=>r.Done);
             Btn("Retry").IsEnabled=rows.Any(r=>r.Tab==4) && !pausingAll;
             foreach(var id in new[]{"Settings","ChangeDir"}){
@@ -599,6 +611,7 @@ namespace Qingzhou {
                             row=new Row(new Job{Url=s});
                             rows.Add(row);
                         }
+                        if(!row.Done || row.CompletedUtc==0)row.Data.CompletedUtc=History.CompletionTime(known);
                         row.Data.FileName=known.FileName;
                         row.Data.Folder=Files.Portable(folder);
                         row.Data.AddedDay=day;
@@ -625,7 +638,7 @@ namespace Qingzhou {
                 return false;
             }
             if(count+moved+present>0) {
-                if(!silent){Box("Search").Clear();if(tab!=0)tabs[0].IsChecked=true;}
+                if(!silent){Box("Search").Clear();tabs[count>0?0:3].IsChecked=true;}
                 Update();SaveQueue();
             }
             var notes=new List<string>();
@@ -752,7 +765,10 @@ namespace Qingzhou {
                         if(renamed)Update();
                     }
                 }));
-                var result=await Task.Run(()=>Engine.Run(jobConfig,r.Url,dest,r.Data.WorkTag,token,progress,r.Meter,r.Data.RetryUnverified));
+                var result=await Task.Run(()=>Engine.Run(jobConfig,r.Url,dest,r.Data.WorkTag,token,progress,r.Meter,r.Data.RetryUnverified,
+                    url=>win.Dispatcher.BeginInvoke(new Action(()=>{
+                        if(!token.IsCancellationRequested && rows.Contains(r))r.RequestCover(url,jobConfig);
+                    }))));
                 if(result.Title!=null)r.Data.Title=result.Title;
                 if(result.Error==null && !result.Skipped)
                     result.FileName=Engine.Publish(result.FileName,r.Data.WorkTag);

@@ -107,6 +107,7 @@ namespace Qingzhou {
     public class Job {
         public DownloadOptions Options {get;set;}
         public bool RetryUnverified {get;set;}
+        public long CompletedUtc {get;set;}
         public double LastPercent {get;set;}
         public string WorkTag {get;set;}
         public string AddedDay {get;set;}
@@ -217,6 +218,7 @@ namespace Qingzhou {
                 "--socket-timeout",options.Get("Timeout"),"--abort-on-unavailable-fragments","--abort-on-error","--no-playlist",
                 "--ffmpeg-location",Files.Tools,"--encoding","utf-8","--no-color","--newline",
                 "--print","before_dl:Q_EXPECT:%(duration)s",
+                "--print","before_dl:Q_COVER:%(thumbnail)j",
                 "--print","before_dl:Q_TITLE:%(title)j","--print","after_move:Q_FILE:%(filepath)j",
                 "--progress-template","download:Q_STAT:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.status)s|%(info.format_id)s",
                 "--progress-delta","0.4","--no-simulate","--no-quiet","--progress","-a","-"
@@ -254,7 +256,7 @@ namespace Qingzhou {
 
         static string Unquote(string s) {try{return Files.Json().Deserialize<string>(s);}catch{return s;}}
         public static Result Run(Config config,string url,string destination,string tag,CancellationToken cancel,
-                                 Action<string,double,string> report,Transfer meter,bool retryUnverified=false) {
+                                 Action<string,double,string> report,Transfer meter,bool retryUnverified=false,Action<string> cover=null) {
             if(!string.IsNullOrEmpty(tag) && !Regex.IsMatch(tag,@"^qz-[a-f0-9]{12}-$"))
                 throw new InvalidDataException("任务标识无效");
             string temp=Path.Combine(Files.Temp,"qz-"+Guid.NewGuid().ToString("N"));
@@ -265,7 +267,7 @@ namespace Qingzhou {
                 else using(var input=new FileStream(Files.Archive,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
                     using(var output=File.Create(archive))input.CopyTo(output);
                 long offset=new FileInfo(archive).Length;
-                var r=Download(config,url,destination,cancel,report,temp,tag,meter);
+                var r=Download(config,url,destination,cancel,report,temp,tag,meter,cover);
                 meter.FinishStream();
                 if(r.Error==null && !r.Skipped) {
                     report(null,100,"正在校验");
@@ -299,7 +301,7 @@ namespace Qingzhou {
             catch(UnauthorizedAccessException){return path;}
         }
         static Result Download(Config config,string url,string destination,CancellationToken cancel,
-                                 Action<string,double,string> report,string temp,string tag,Transfer meter) {
+                                 Action<string,double,string> report,string temp,string tag,Transfer meter,Action<string> cover) {
             var r=new Result();
             string last="", error="", httpStatus="";
             bool silent=false;
@@ -308,6 +310,10 @@ namespace Qingzhou {
                 var s=e.Data?.Trim();
                 if(string.IsNullOrEmpty(s) || cancel.IsCancellationRequested) return;
                 lock(gate) {
+                    if(s.StartsWith("Q_COVER:")){
+                        cover?.Invoke(Unquote(s.Substring(8)));
+                        return;
+                    }
                     last=s;
                     if(s.Contains("status=") || s.Contains("HTTP Error ")) {
                         var status=Regex.Match(s,@"(?:\bstatus=|HTTP Error )([45]\d\d)\b");

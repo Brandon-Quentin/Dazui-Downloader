@@ -8,7 +8,7 @@ $csc = Join-Path $Matches[2] "$($Matches[1])\Roslyn\bincore\csc.dll"
 $lib = "$([Environment]::GetFolderPath('ProgramFilesX86'))\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
 $references = ('mscorlib','System','System.Core','System.Xml','System.Xaml','System.Drawing','System.Web.Extensions','WindowsBase','PresentationFramework','PresentationCore','System.Windows.Forms','System.IO.Compression') | ForEach-Object {"/reference:$lib\$_.dll"}
 $flags = @('/nologo','/noconfig','/nostdlib+','/platform:x64','/codepage:65001','/optimize+','/deterministic+','/langversion:latest') + $references
-& dotnet $csc @flags '/target:winexe' '/out:大嘴下载器.exe' '/win32manifest:src/app.manifest' '/win32icon:src/app.ico' '/resource:src/Main.xaml,Main.xaml' '/resource:src/logo.png,logo.png' 'src/Version.cs' 'src/Engine.cs' 'src/History.cs' 'src/Transfer.cs' 'src/Import.cs' 'src/Preferences.cs' 'src/Access.cs' 'src/Proxy.cs' 'src/Cleanup.cs' 'src/Updates.cs' 'src/Motion.cs' 'src/Main.cs'
+& dotnet $csc @flags '/target:winexe' '/out:大嘴下载器.exe' '/win32manifest:src/app.manifest' '/win32icon:src/app.ico' '/resource:src/Main.xaml,Main.xaml' '/resource:src/logo.png,logo.png' 'src/Version.cs' 'src/Engine.cs' 'src/History.cs' 'src/Transfer.cs' 'src/Import.cs' 'src/Preferences.cs' 'src/Access.cs' 'src/Proxy.cs' 'src/Cleanup.cs' 'src/Updates.cs' 'src/Covers.cs' 'src/Motion.cs' 'src/Main.cs'
 if ($LASTEXITCODE -ne 0) {throw 'Compilation failed'}
 & dotnet $csc @flags '/target:winexe' '/out:Dazui-Downloader-Setup.exe' '/win32manifest:src/app.manifest' '/win32icon:src/app.ico' '/resource:大嘴下载器.exe,Downloader.exe' '/resource:src/logo.png,logo.png' '/resource:src/Setup.xaml,Setup.xaml' 'src/Setup.cs' 'src/Version.cs'
 if ($LASTEXITCODE -ne 0) {throw 'Setup compilation failed'}

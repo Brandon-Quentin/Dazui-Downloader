@@ -489,11 +489,11 @@
               <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
             </Border>
             <UniformGrid Columns="6" Name="TabStrip">
-          <RadioButton Name="All" Style="{StaticResource Nav}" Content="全部任务" IsChecked="True"/>
+          <RadioButton Name="All" Style="{StaticResource Nav}" Content="全部任务" ToolTip="待下载、下载中、已暂停和失败的任务" IsChecked="True"/>
           <RadioButton Name="Running" Style="{StaticResource Nav}" Content="下载中"/>
           <RadioButton Name="Waiting" Style="{StaticResource Nav}" Content="待下载"/>
           <RadioButton Name="Paused" Style="{StaticResource Nav}" Content="已暂停"/>
-          <RadioButton Name="Done" Style="{StaticResource Nav}" Content="已完成"/>
+          <RadioButton Name="Done" Style="{StaticResource Nav}" Content="已完成" ToolTip="最近完成的任务排在最前面"/>
           <RadioButton Name="Error" Style="{StaticResource Nav}" Content="失败"/>
             </UniformGrid>
           </Grid>
@@ -551,13 +551,16 @@
               <CheckBox Name="Choose" Style="{StaticResource Mark}" IsChecked="{Binding Marked, Mode=TwoWay}" ToolTip="勾选任务"/>
               <Grid Grid.Column="1" Margin="0,0,14,0" ToolTip="{Binding Url}" Cursor="Hand">
 
-                    <Grid Width="40" Height="40" VerticalAlignment="Center" HorizontalAlignment="Left">
-                      <Border CornerRadius="11" Name="Sleeve" Background="#EBEFED"/>
-                      <Path Name="Film" Stroke="#6F8880" StrokeThickness="1.55" StrokeLineJoin="Round" Data="M10 13 Q10 11 12 11 H28 Q30 11 30 13 V27 Q30 29 28 29 H12 Q10 29 10 27Z M14 11V29 M26 11V29 M10 17 H14 M10 23 H14 M26 17 H30 M26 23 H30"/>
-                      <Path Name="Glyph" Fill="#6F8880" Data="M18 16 L24 20 L18 24 Z"/>
+                    <Grid Width="80" Height="45" VerticalAlignment="Center" HorizontalAlignment="Left">
+                      <Border CornerRadius="7" Name="Sleeve" Background="#EBEFED"/>
+                      <Path Margin="20,2,0,0" Name="Film" Stroke="#6F8880" StrokeThickness="1.55" StrokeLineJoin="Round" Data="M10 13 Q10 11 12 11 H28 Q30 11 30 13 V27 Q30 29 28 29 H12 Q10 29 10 27Z M14 11V29 M26 11V29 M10 17 H14 M10 23 H14 M26 17 H30 M26 23 H30"/>
+                      <Path Margin="20,2,0,0" Name="Glyph" Fill="#6F8880" Data="M18 16 L24 20 L18 24 Z"/>
+                      <Border CornerRadius="7" Name="Poster" BorderThickness="1" BorderBrush="#14000000" RenderOptions.BitmapScalingMode="HighQuality">
+                        <Border.Background><ImageBrush ImageSource="{Binding CoverImage}" Stretch="UniformToFill"/></Border.Background>
+                      </Border>
                     </Grid>
 
-                <StackPanel Margin="53,0,4,0" Name="ItemText" VerticalAlignment="Center">
+                <StackPanel Margin="93,0,4,0" Name="ItemText" VerticalAlignment="Center">
                   <TextBlock Text="{Binding Name}" Foreground="#202D28" FontSize="15" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
                   <TextBlock Text="{Binding Sub}" Foreground="#64756E" FontSize="12" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
@@ -599,6 +602,9 @@
                   <Setter TargetName="Sleeve" Property="Background" Value="#FFECE6"/>
                   <Setter TargetName="Film" Property="Stroke" Value="#BC543E"/>
                   <Setter TargetName="Glyph" Property="Fill" Value="#BC543E"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding CoverImage}" Value="{x:Null}">
+                  <Setter TargetName="Poster" Property="Visibility" Value="Collapsed"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Remaining}" Value=""><Setter TargetName="Eta" Property="Visibility" Value="Collapsed"/></DataTrigger>
                 <DataTrigger Binding="{Binding SpeedShort}" Value=""><Setter TargetName="Rate" Property="Text" Value="—"/><Setter TargetName="Rate" Property="Foreground" Value="#9AA8A2"/></DataTrigger>

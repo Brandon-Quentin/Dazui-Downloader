@@ -226,7 +226,7 @@ namespace Qingzhou {
                 history.MarkDeleted(plan.FilesToDelete.Where(f=>f.Saved!=null && !File.Exists(f.Path)).Select(f=>f.Saved));
             }catch(Exception ex){Warn("历史更新未完成，任务仍保留。\n"+ex.Message);return;}
             if(error!=null){Warn(error);return;}
-            foreach(var r in plan.Rows)rows.Remove(r);
+            foreach(var r in plan.Rows){r.ForgetCover();rows.Remove(r);}
             if(plan.Rows.Length>0)SaveQueue();
             if(plan.Orphans){removed.Clear();Show("Undo",false);}
             Update();

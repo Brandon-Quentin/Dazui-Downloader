@@ -38,15 +38,22 @@ namespace Qingzhou {
             return uri.AbsoluteUri;
         }
 
+        internal static long CompletionTime(SavedVideo saved) {
+            return DateTime.TryParseExact(saved.DownloadedAt,"yyyy-MM-dd HH:mm:ss",
+                System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.AssumeLocal,
+                out var time)?time.ToUniversalTime().Ticks:0;
+        }
         public void Load(IEnumerable<Job> queue) {
             foreach(var saved in Files.Read<List<SavedVideo>>(file)) index[Key(saved.Url)]=saved;
             bool changed=!File.Exists(file);
             foreach(var j in queue) {
                 if(j.State!="已完成" || string.IsNullOrEmpty(j.FileName))continue;
                 if(index.TryGetValue(Key(j.Url),out var known)) {
+                    if(j.CompletedUtc==0)j.CompletedUtc=CompletionTime(known);
                     j.FileName=known.FileName;
                     j.Folder=Path.GetDirectoryName(known.FileName);
                 } else if(File.Exists(Files.Absolute(j.FileName))) {
+                    if(j.CompletedUtc==0)j.CompletedUtc=File.GetCreationTimeUtc(Files.Absolute(j.FileName)).Ticks;
                     Remember(j,false); changed=true;
                 }
             }
@@ -140,10 +147,12 @@ namespace Qingzhou {
             if(!info.Exists || info.Length<=0) throw new IOException("未找到完整视频，未写入下载历史。");
             string key=Key(j.Url);
             var previous=Find(j.Url);
+            var completed=persist || j.CompletedUtc==0?DateTime.UtcNow:new DateTime(j.CompletedUtc,DateTimeKind.Utc);
+            j.CompletedUtc=completed.Ticks;
             index[key]=new SavedVideo {
                 Digest=digest,ArchiveId=archiveId,ModifiedUtc=info.LastWriteTimeUtc.Ticks,AudioOnly=j.Options?.AudioOnly==true,
                 Url=j.Url, Title=j.Title, FileName=Files.Portable(info.FullName), Bytes=info.Length,
-                DownloadedAt=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), LastPasteDay=j.AddedDay
+                DownloadedAt=completed.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture), LastPasteDay=j.AddedDay
             };
             if(persist)try{Save();}catch{if(previous==null)index.Remove(key);else index[key]=previous;throw;}
         }
