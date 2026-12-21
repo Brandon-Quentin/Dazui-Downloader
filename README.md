@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="cover.png" width="100%" alt="大嘴下载器 · 遥遥领先，基于 yt-dlp 的 Windows 在线视频下载器，支持批量下载、断点续传、历史去重和日期归档">
+  <img src="docs/images/cover.png" width="100%" alt="大嘴下载器 · 遥遥领先，基于 yt-dlp 的 Windows 在线视频下载器，支持批量下载、断点续传、历史去重和日期归档">
   <p>
-    <strong>简体中文</strong>　·　<a href="README.en.md">English</a>　·　<a href="#sites">支持的网站</a>　·　<a href="#install">升级与迁移</a>　·　<a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases">版本记录</a>
+    <strong>简体中文</strong>　·　<a href="docs/README.en.md">English</a>　·　<a href="#sites">支持的网站</a>　·　<a href="#install">升级与迁移</a>　·　<a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases">版本记录</a>
   </p>
   <sub>v1.8.0　·　Windows 10 / 11 x64　·　.NET Framework 4.8　·　<a href="LICENSE">MIT</a></sub>
 </div>
@@ -9,7 +9,7 @@
 **大嘴下载器** 是基于 yt-dlp 的 Windows 在线视频下载器，支持批量任务、画质与音轨选择、断点续传、历史去重及按日期归档。
 
 <p align="center">
-  <img src="progress.gif" width="100%" alt="尊界 V800 随下载进度前进，点击暂停后刹车踏板从上端断开，小车停下">
+  <img src="docs/images/progress.gif" width="100%" alt="尊界 V800 随下载进度前进，点击暂停后刹车踏板从上端断开，小车停下">
   <br>
   <sub>v1.8.0 · 下载进度与暂停动效（模拟任务）</sub>
 </p>
@@ -22,7 +22,7 @@
 | [轻量安装包 ↓](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Setup.exe) | 网络畅通或已安装旧版 | 约 1.2 MiB，自动下载缺少的基础组件 |
 | [便携版 ZIP ↓](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-win-x64.zip) | 手动部署或复用已有组件 | 解压后运行 `setup.ps1`，或自行准备工具 |
 
-离线包包含 yt-dlp、aria2、FFmpeg、ffprobe 和 Deno，安装时会核对 SHA-256。**离线仅指安装过程**，下载在线视频及检查更新仍需网络。[组件来源与许可](THIRD_PARTY.md)
+离线包包含 yt-dlp、aria2、FFmpeg、ffprobe 和 Deno，安装时会核对 SHA-256。**离线仅指安装过程**，下载在线视频及检查更新仍需网络。[组件来源与许可](docs/THIRD_PARTY.md)
 
 <a id="quickstart"></a>
 ## 快速开始
@@ -34,13 +34,9 @@
 
 > **重复导入时移动原文件**　首页开关默认开启。命中本地历史文件时，原文件移到本次导入日期的目录，原目录不保留副本。关闭后保留原位并跳过重复下载。
 
-![大嘴下载器主界面](preview.png)
+![大嘴下载器实际下载中国空间站、上海延时摄影和动画预告等公开视频](docs/images/main.png)
 
-<p align="center"><sub>v1.8.0 主界面 · 模拟任务，展示任务筛选、实时速度与下载进度。</sub></p>
-
-![大嘴下载器实际下载中国空间站、上海延时摄影和动画预告等公开视频](main.png)
-
-<p align="center"><sub>v1.6.0 实际下载画面 · 哔哩哔哩、YouTube、微博、Dailymotion、Niconico 公开播放页。速率为实时采样，已隐藏本机路径和代理地址。</sub></p>
+<p align="center"><sub>v1.8.0 实测 · 六条公开视频来自哔哩哔哩、YouTube、微博、Dailymotion 和 Niconico。图中速度为录制时的实际值。</sub></p>
 
 ## 检查更新
 
@@ -57,7 +53,7 @@
 
 **先看链接输入框右侧的连接状态。** 新安装默认跟随 Windows，升级保留原有连接方式。
 
-![首页自动识别系统代理，右侧为代理设置与教程入口](connection.png)
+![首页自动识别系统代理，右侧为代理设置与教程入口](docs/images/connection.png)
 
 | 首页显示 | 接下来怎么做 |
 | --- | --- |
@@ -98,7 +94,7 @@
 
 识别成功后，手动配置步骤默认收起。点击连接方式旁的 **查看教程** 可随时展开。
 
-<p align="center"><img src="proxy.png" width="558" alt="跟随系统、手动设置、直连和代理配置教程"></p>
+<p align="center"><img src="docs/images/proxy.png" width="558" alt="跟随系统、手动设置、直连和代理配置教程"></p>
 
 </details>
 
@@ -119,7 +115,7 @@
 
 在 **设置 → 网络与登录 → 网站登录状态** 中选择已登录的 **Edge、Chrome 或 Firefox**，点击 **保存设置**。下载匹配的 HTTPS 链接时，yt-dlp 直接使用所选浏览器的登录状态，无需手动导出 Cookie。选择 **清除** 并保存即可停用。
 
-<p align="center"><img src="network.png" width="510" alt="网络与登录设置"></p>
+<p align="center"><img src="docs/images/network.png" width="510" alt="网络与登录设置"></p>
 
 - **浏览器模式** 使用 yt-dlp 内置下载器。浏览器对本地数据的保护可能影响读取。可尝试完全退出所选浏览器后重试，或切换到 Firefox。
 - **文件模式** 支持通过「导入文件」选择本人导出的 Netscape 格式 `cookies.txt`。按站点使用临时副本，任务结束后清理。
@@ -134,7 +130,7 @@
 <details open>
 <summary><strong>查看浏览器登录与音轨设置</strong></summary>
 
-<img src="settings.png" width="48%" align="top" alt="保存与下载设置"> <img src="options.png" width="48%" align="top" alt="音轨检查与字幕参数">
+<img src="docs/images/settings.png" width="48%" align="top" alt="保存与下载设置"> <img src="docs/images/options.png" width="48%" align="top" alt="画质、帧率和视频格式设置">
 
 </details>
 
@@ -159,11 +155,11 @@
 <details open>
 <summary><strong>查看多选工具栏和删除确认界面</strong></summary>
 
-![多选任务与批量操作](bulk.png)
+![多选任务与批量操作](docs/images/bulk.png)
 
-<p align="center"><sub>v1.8.0 批量操作 · 模拟任务</sub></p>
+<p align="center"><sub>v1.8.0 实测 · 六项下载均已完成，勾选任务后可批量复制链接或删除文件。</sub></p>
 
-<p align="center"><img src="delete.png" width="558" alt="删除前核对文件数量、占用空间和回收站选项"></p>
+<p align="center"><img src="docs/images/delete.png" width="558" alt="删除前核对文件数量、占用空间和回收站选项"></p>
 
 </details>
 
@@ -172,7 +168,7 @@
 <details open>
 <summary><strong>批量导入预览</strong></summary>
 
-![下载前预检同一批公开播放页](import.png)
+![下载前预检同一批公开播放页](docs/images/import.png)
 
 </details>
 
@@ -261,19 +257,19 @@
 
 | 源码 | 内容 |
 | --- | --- |
-| [Main.xaml](Main.xaml) 和 [Main.cs](Main.cs) | 界面与任务调度 |
-| [Motion.cs](Motion.cs) | 进度条与暂停按钮动效 |
-| [Import.cs](Import.cs) 和 [History.cs](History.cs) | 导入预检、去重、文件找回与归档 |
-| [Engine.cs](Engine.cs) 和 [Transfer.cs](Transfer.cs) | 下载进程、流量统计、并发调节与校验 |
-| [Access.cs](Access.cs) 和 [Preferences.cs](Preferences.cs) | 站点 Cookie、错误分类和下载参数 |
-| [Proxy.cs](Proxy.cs) 和 [Cleanup.cs](Cleanup.cs) | 系统代理识别、删除与残留清理 |
-| [Updates.cs](Updates.cs) | 启动检查、正式版下载与校验 |
-| [Setup.cs](Setup.cs) 和 [Setup.xaml](Setup.xaml) | 安装程序 |
-| [Offline.cs](Offline.cs) 和 [offline.ps1](offline.ps1) | 离线组件打包、解压与校验 |
-| [logo.png](logo.png) 和 [Version.cs](Version.cs) | 品牌标志与版本信息 |
+| [Main.xaml](src/Main.xaml) 和 [Main.cs](src/Main.cs) | 界面与任务调度 |
+| [Motion.cs](src/Motion.cs) | 进度条与暂停按钮动效 |
+| [Import.cs](src/Import.cs) 和 [History.cs](src/History.cs) | 导入预检、去重、文件找回与归档 |
+| [Engine.cs](src/Engine.cs) 和 [Transfer.cs](src/Transfer.cs) | 下载进程、流量统计、并发调节与校验 |
+| [Access.cs](src/Access.cs) 和 [Preferences.cs](src/Preferences.cs) | 站点 Cookie、错误分类和下载参数 |
+| [Proxy.cs](src/Proxy.cs) 和 [Cleanup.cs](src/Cleanup.cs) | 系统代理识别、删除与残留清理 |
+| [Updates.cs](src/Updates.cs) | 启动检查、正式版下载与校验 |
+| [Setup.cs](src/Setup.cs) 和 [Setup.xaml](src/Setup.xaml) | 安装程序 |
+| [Offline.cs](src/Offline.cs) 和 [offline.ps1](offline.ps1) | 离线组件打包、解压与校验 |
+| [logo.png](src/logo.png) 和 [Version.cs](src/Version.cs) | 品牌标志与版本信息 |
 
 </details>
 
 ## 许可与品牌
 
-自有源代码使用 [MIT 许可证](LICENSE)。名称、Logo、图标及宣传素材不包含在源码授权内。第三方程序和截图中的第三方内容归各自权利人所有。请参阅[对应源码和构建信息](THIRD_PARTY.md)与[许可原文](NOTICES.md)。
+自有源代码使用 [MIT 许可证](LICENSE)。名称、Logo、图标及宣传素材不包含在源码授权内。第三方程序和截图中的第三方内容归各自权利人所有。请参阅[对应源码和构建信息](docs/THIRD_PARTY.md)与[许可原文](docs/NOTICES.md)。

@@ -23,8 +23,8 @@ foreach($name in $pinned.Keys){
     $entries[$name]=$path
 }
 $entries['LICENSE.txt']=Join-Path $PSScriptRoot 'LICENSE'
-$entries['THIRD_PARTY.md']=Join-Path $PSScriptRoot 'THIRD_PARTY.md'
-$entries['NOTICES.md']=Join-Path $PSScriptRoot 'NOTICES.md'
+$entries['THIRD_PARTY.md']=Join-Path $PSScriptRoot 'docs/THIRD_PARTY.md'
+$entries['NOTICES.md']=Join-Path $PSScriptRoot 'docs/NOTICES.md'
 $zip=[IO.Compression.ZipFile]::Open((Join-Path $Stage 'Components.zip'),'Create')
 try {
     $hashes=foreach($name in $entries.Keys) {

@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="cover.png" width="100%" alt="Dazui Downloader, a Windows desktop app for yt-dlp, with a live batch download queue">
-  <p><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="#supported-sites">Supported sites</a> · <a href="#upgrades-and-migration">Upgrades</a> · <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases">Releases</a></p>
-  <sub>v1.8.0 · Windows 10 / 11 x64 · .NET Framework 4.8 · <a href="LICENSE">MIT</a></sub>
+  <img src="images/cover.png" width="100%" alt="Dazui Downloader, a Windows desktop app for yt-dlp, with a live batch download queue">
+  <p><a href="../README.md">简体中文</a> · <strong>English</strong> · <a href="#supported-sites">Supported sites</a> · <a href="#upgrades-and-migration">Upgrades</a> · <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases">Releases</a></p>
+  <sub>v1.8.0 · Windows 10 / 11 x64 · .NET Framework 4.8 · <a href="../LICENSE">MIT</a></sub>
 </div>
 
 # Dazui Downloader
@@ -9,7 +9,7 @@
 **Dazui Downloader** is a Windows desktop video downloader built on [yt-dlp](https://github.com/yt-dlp/yt-dlp). It manages batch downloads, checks audio tracks, resumes interrupted transfers and organizes files by date. The current interface is in Simplified Chinese. The instructions below include the labels you will see.
 
 <p align="center">
-  <img src="progress.gif" width="100%" alt="A Maextro V800 moves with the download. Clicking Pause breaks the brake pedal at its upper mount and stops the car.">
+  <img src="images/progress.gif" width="100%" alt="A Maextro V800 moves with the download. Clicking Pause breaks the brake pedal at its upper mount and stops the car.">
   <br>
   <sub>v1.8.0 · Download progress and pause animation (simulated task)</sub>
 </p>
@@ -33,13 +33,9 @@ The full installer checks the bundled files against SHA-256 hashes without going
 
 > **Duplicate imports move the original file by default.** When the history and local file match, the file moves to the new import date's folder. The previous folder retains no copy. Disable **重复导入时移动原文件** on the home screen to leave the original in place and skip the duplicate download.
 
-![Dazui Downloader main window](preview.png)
+![Public videos from Bilibili, YouTube, Weibo, Dailymotion and Niconico downloading in Dazui](images/main.png)
 
-<p align="center"><sub>v1.8.0 · Simulated tasks showing filters, transfer speed and progress.</sub></p>
-
-![Public videos from Bilibili, YouTube, Weibo, Dailymotion and Niconico downloading in Dazui](main.png)
-
-The cover and the screenshot directly above use real public-video tasks recorded in v1.6.0. Transfer rates depend on the source and network. Personal paths and proxy addresses are hidden.
+<p align="center"><sub>v1.8.0 · Six public videos from Bilibili, YouTube, Weibo, Dailymotion and Niconico. Transfer rates reflect this test run.</sub></p>
 
 ## Supported sites
 
@@ -57,7 +53,7 @@ These examples were tested with public samples. Availability can change with sit
 
 The area to the right of the link field shows the current connection mode. A green check beside **已识别系统代理** means Windows proxy settings were detected. No further configuration is needed. Detection does not guarantee that a particular site is accessible.
 
-![Connection status showing the system proxy and the setup guide](connection.png)
+![Connection status showing the system proxy and the setup guide](images/connection.png)
 
 If the site works directly, keep the current settings. If you need a proxy, turn on System Proxy in your proxy client. Open **代理设置与教程** (Proxy guide), choose **跟随系统** (Follow Windows) and click **重新检测** (Detect again). If the status says **待保存**, save the change.
 
@@ -73,13 +69,13 @@ For a local client, choose **手动设置** (Manual) and enter only the actual m
 <details open>
 <summary><strong>Connection guide</strong></summary>
 
-<p align="center"><img src="proxy.png" width="558" alt="Proxy setup and port locations in the desktop app"></p>
+<p align="center"><img src="images/proxy.png" width="558" alt="Proxy setup and port locations in the desktop app"></p>
 
 </details>
 
 Under **设置 → 网络与登录 → 网站登录状态**, select Edge, Chrome or Firefox to use your own signed-in session for matching HTTPS requests. Browser protection can restrict access. You can also import a Netscape-format cookies file. Both options are off by default and apply only to the current session. Never share cookies, private links or your running data directory.
 
-<p align="center"><img src="network.png" width="510" alt="Network and sign-in settings"></p>
+<p align="center"><img src="images/network.png" width="510" alt="Network and sign-in settings"></p>
 
 ## Queue and storage
 
@@ -94,15 +90,15 @@ The Maextro V800 follows download progress. Hover over Pause to bring the shoe t
 <details open>
 <summary><strong>Download settings, queue and file controls</strong></summary>
 
-<img src="settings.png" width="48%" alt="Download settings" align="top"> <img src="options.png" width="48%" alt="Audio and video options" align="top">
+<img src="images/settings.png" width="48%" alt="Download settings" align="top"> <img src="images/options.png" width="48%" alt="Resolution, frame rate and format options" align="top">
 
-![Import preview with public video links](import.png)
+![Import preview with public video links](images/import.png)
 
-![Multiple tasks selected](bulk.png)
+![Multiple tasks selected](images/bulk.png)
 
-<p align="center"><sub>v1.8.0 · Batch actions with simulated tasks</sub></p>
+<p align="center"><sub>v1.8.0 · All six downloads completed. Select tasks to copy links or delete files in bulk.</sub></p>
 
-<p align="center"><img src="delete.png" width="558" alt="Review file count, total size and Recycle Bin selection before deleting"></p>
+<p align="center"><img src="images/delete.png" width="558" alt="Review file count, total size and Recycle Bin selection before deleting"></p>
 
 </details>
 
@@ -128,4 +124,4 @@ The first command builds the desktop app and lightweight installer. The second p
 
 ## License
 
-Original source code is available under the [MIT License](LICENSE). Brand names, logo, icons, promotional artwork and third-party materials are outside the source code grant. See [third-party sources](THIRD_PARTY.md) and [license notices](NOTICES.md).
+Original source code is available under the [MIT License](../LICENSE). Brand names, logo, icons, promotional artwork and third-party materials are outside the source code grant. See [third-party sources](THIRD_PARTY.md) and [license notices](NOTICES.md).
