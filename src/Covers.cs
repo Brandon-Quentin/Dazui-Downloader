@@ -115,14 +115,16 @@ namespace Qingzhou {
             int current=++generation;
             Background=null;
             if(!(DataContext is Row row) || row.CoverImage==null)return;
-            Display(row.CoverImage);
+            var fallback=row.CoverImage;
             var image=await Task.Run(()=>Covers.Preview(row.Url));
-            if(current==generation && IsLoaded && DataContext==row && image!=null)Display(image);
+            if(current==generation && IsLoaded && DataContext==row)Display(image ?? fallback);
         }
         void Display(BitmapSource image){
-            double scale=Math.Min(448.0/image.PixelWidth,360.0/image.PixelHeight);
-            Width=Math.Round(image.PixelWidth*scale);
-            Height=Math.Round(image.PixelHeight*scale);
+            var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(this);
+            double native=1/Math.Max(dpi.DpiScaleX,dpi.DpiScaleY);
+            double scale=Math.Min(native,Math.Min(448.0/image.PixelWidth,360.0/image.PixelHeight));
+            Width=Math.Max(1,image.PixelWidth*scale);
+            Height=Math.Max(1,image.PixelHeight*scale);
             Background=new System.Windows.Media.ImageBrush(image){Stretch=System.Windows.Media.Stretch.Uniform};
         }
     }
@@ -181,9 +183,18 @@ namespace Qingzhou {
         }
         static BitmapImage Cached(string path,int width=192){
             try{
-                if(File.Exists(path) && new FileInfo(path).Length<1024*1024)return Decode(File.ReadAllBytes(path),width);
+                if(File.Exists(path) && new FileInfo(path).Length<=limit)return Decode(File.ReadAllBytes(path),width);
             }catch(Exception){ /* Rebuild damaged cache entries. */ }
             return null;
+        }
+        static void SavePicture(string path,byte[] jpg){
+            Directory.CreateDirectory(dir);
+            string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try{
+                File.WriteAllBytes(temp,jpg);
+                if(File.Exists(path))File.Replace(temp,path,null);
+                else File.Move(temp,path);
+            }finally{File.Delete(temp);}
         }
         internal static async Task<BitmapImage> Load(string link,string file,Uri uri,Config config,byte[] picture=null,bool refresh=false){
             await slots.WaitAsync().ConfigureAwait(false);
@@ -191,7 +202,9 @@ namespace Qingzhou {
                 return await Task.Run(()=>{
                     bool ph=Engine.IsPornHub(link);
                     string path=Cache(link,ph?".site":"");
-                    if(!refresh && Cached(path) is BitmapImage cached)return cached;
+                    // A real download can upgrade artwork created by the old 192px cache.
+                    var cached=Cached(path);
+                    if(!refresh && cached!=null && picture==null && uri==null)return cached;
                     byte[] jpg=null;
                     if(picture!=null)try{jpg=Render(null,picture);}catch(Exception){}
                     if(jpg==null && uri!=null){
@@ -199,6 +212,7 @@ namespace Qingzhou {
                     }
                     if(jpg==null){
                         if(refresh)return null;
+                        if(cached!=null)return cached;
                         if(ph){
                             path=Cache(link,".frame");
                             if(Cached(path) is BitmapImage frame)return frame;
@@ -209,15 +223,21 @@ namespace Qingzhou {
                         }
                         if(jpg==null)return ph?Cached(Cache(link)):null;
                     }
+                    if(cached!=null){
+                        var previous=Cached(path,0);
+                        var next=Decode(jpg,0);
+                        if(previous!=null && next.PixelWidth*next.PixelHeight<previous.PixelWidth*previous.PixelHeight)
+                            return refresh?null:cached;
+                    }
                     var image=Decode(jpg);
                     try{
-                        Directory.CreateDirectory(dir);
-                        File.WriteAllBytes(path,jpg);
+                        SavePicture(path,jpg);
+
                         if(ph && path.EndsWith(".site.jpg")){
                             File.Delete(Cache(link));
                             File.Delete(Cache(link,".frame"));
                         }
-                    }catch(IOException){}catch(UnauthorizedAccessException){}
+                    }catch(IOException){if(refresh)return null;}catch(UnauthorizedAccessException){if(refresh)return null;}
                     return image;
                 }).ConfigureAwait(false);
             }finally{slots.Release();}
@@ -256,14 +276,23 @@ namespace Qingzhou {
         }
         internal static byte[] Render(string file,byte[] picture,int seek=0){
             if(file==null && picture==null)return null;
+            // Preserve JPEG artwork at its original quality when it already fits the preview cache.
+            if(picture!=null && picture.Length>=4 && picture.Length<=limit &&
+                picture[0]==0xff && picture[1]==0xd8 && picture[2]==0xff){
+                using(var inputStream=new MemoryStream(picture)){
+                    var frame=BitmapFrame.Create(inputStream,BitmapCreateOptions.IgnoreColorProfile,BitmapCacheOption.None);
+                    if(frame.PixelWidth<=1280 && frame.PixelHeight<=960 && frame.PixelWidth>1 && frame.PixelHeight>1)
+                        return picture;
+                }
+            }
             // Some .jpg URLs actually serve AVIF (ISO BMFF). image2pipe cannot demux it.
             bool avif=picture!=null && picture.Length>=12 && Encoding.ASCII.GetString(picture,4,7)=="ftypavi";
             string input=file==null?"-protocol_whitelist pipe -f "+(avif?"mov":"image2pipe")+" -i pipe:0":
                 (seek>0?"-ss "+seek+" ":"")+"-protocol_whitelist file -i \""+file+"\"";
             var info=new ProcessStartInfo(Path.Combine(Files.Tools,"ffmpeg.exe"),
                 "-nostdin -loglevel quiet -threads 1 "+input+" -an -sn -frames:v 1 -vf "+
-                "scale=768:576:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1"+
-                (file==null?"":",thumbnail=12")+" -threads 1 -c:v mjpeg -q:v 4 -f image2pipe pipe:1"){
+                "scale='min(iw,1280)':'min(ih,960)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1"+
+                (file==null?"":",thumbnail=12")+" -threads 1 -c:v mjpeg -q:v 2 -f image2pipe pipe:1"){
                 UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true
             };
             using(var process=Process.Start(info))
