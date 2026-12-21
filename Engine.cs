@@ -75,7 +75,18 @@ namespace Qingzhou {
             return copy;
         }
         internal SiteCookies Cookies;
-        public bool UseProxy {get;set;} = false;
+        // Missing SystemProxy in a legacy configuration means the user chose manual or direct.
+        public static Config Fresh()=>new Config {SystemProxy=true};
+        public static Config Load()=>File.Exists(Files.Settings)?Files.Read<Config>(Files.Settings):Fresh();
+        public bool SystemProxy {get;set;}
+        public Config WithProxy(bool auto,bool manual,string text){
+            var copy=(Config)MemberwiseClone();
+            copy.SystemProxy=auto;
+            copy.UseProxy=!auto && manual;
+            if(copy.UseProxy)copy.Proxy=ProxyRoute.Manual(text);
+            return copy;
+        }
+        public bool UseProxy {get;set;}
         public string Proxy {get;set;} = "";
         public bool Safari {get;set;} = true;
         public bool SkipCheck {get;set;}
@@ -197,7 +208,7 @@ namespace Qingzhou {
             if(options.Get("Retries")!="10")aria+=" --max-tries="+(int.Parse(options.Get("Retries"),CultureInfo.InvariantCulture)+1);
             string browser=c.Cookies?.BrowserFor(url,c.SkipCheck);
             var args = new List<string> {
-                "--ignore-config","--no-update","--no-cache-dir","--proxy", c.UseProxy ? c.Proxy : "",
+                "--ignore-config","--no-update","--no-cache-dir","--proxy",ProxyRoute.Resolve(c,url),
                 "-o", Path.Combine(folder.Replace("%","%%"),tag+options.Template+".%(ext)s"),
                 "--windows-filenames","--trim-filenames","200","--no-overwrites","--download-archive",Path.Combine(temp,"pending.txt"),
                 "--concurrent-fragments",threads.ToString(CultureInfo.InvariantCulture),
@@ -342,6 +353,7 @@ namespace Qingzhou {
             Directory.CreateDirectory(destination);
             using(var group=new ProcessGroup())
             using(var p=new Process {StartInfo=StartInfo(config,destination,temp,url,tag,meter.Threads)}) {
+                cancel.ThrowIfCancellationRequested();
                 p.OutputDataReceived+=parse; p.ErrorDataReceived+=parse;
                 p.Start(); group.Attach(p);
                 using(cancel.Register(group.Dispose)) {

@@ -302,13 +302,16 @@
             <Button Name="Options" Height="34" FontSize="13" Padding="12,0" Tag="&#xE9E9;" Margin="14,0,0,0"
                     Content="下载参数  ·  自动" Background="#FFFFFF" BorderBrush="#D4E0D8" Foreground="#244735"
                     ToolTip="默认下载参数 · 画质、格式、音轨、字幕和传输" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+          <Button Name="ProxyGuide" Height="34" FontSize="13" Padding="11,0" Tag="&#xE774;" Margin="8,0,0,0"
+                  Content="代理设置与教程" Background="#E4F2D8" BorderBrush="#D3E8C1" Foreground="#284922"
+                  ToolTip="自动使用 Windows 代理，或查看手动配置步骤" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="13,0,-11,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
           <Button Name="Minimize" Style="{StaticResource Caption}" Tag="&#xE921;" ToolTip="最小化"/>
           <Button Name="Maximize" Style="{StaticResource Caption}" Tag="&#xE922;" ToolTip="最大化 / 还原"/>
           <Button Name="Exit" Style="{StaticResource Caption}" Tag="&#xE8BB;" ToolTip="关闭"/>
         </StackPanel>
-        <Border Height="36" Width="240" CornerRadius="11" HorizontalAlignment="Right" Background="White" BorderThickness="1" BorderBrush="#DCE4DE" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+        <Border Name="SearchPanel" Margin="10,0,0,0" Height="36" Width="240" CornerRadius="11" HorizontalAlignment="Right" Background="White" BorderThickness="1" BorderBrush="#DCE4DE" shell:WindowChrome.IsHitTestVisibleInChrome="True">
           <DockPanel>
             <Path Data="M7 1 A6 6 0 1 1 6.99 1 Z M11.5 11.5 L16 16" Stroke="#718276" StrokeThickness="1.6" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="12,0,8,0"/>
             <TextBlock Name="SearchKey" DockPanel.Dock="Right" Foreground="#7B897E" FontFamily="Segoe UI" FontSize="12" VerticalAlignment="Center" Text="Ctrl + F" Margin="6,0,11,0"/>
@@ -380,6 +383,7 @@
           <Button Name="Start" Style="{StaticResource Accent}" Tag="&#xE768;" Content="全部开始" ToolTip="开始待下载任务，继续所有已暂停的任务"/>
           <Button Name="PauseAll" Height="36" Background="#FFFFFF" BorderBrush="#D9DFDB" Margin="9,0,7,0" Padding="14,0" Content="全部暂停" Tag="&#xE769;" ToolTip="暂停下载中和排队中的任务，保留分片"/>
               <Button Name="Clear" DockPanel.Dock="Right" Content="清除已完成" Tag="&#xE74D;" Style="{StaticResource Quiet}" ToolTip="清除已完成任务，保留文件和下载历史"/>
+              <Button Name="Orphans" DockPanel.Dock="Right" Content="清理残留" Tag="&#xE75C;" Style="{StaticResource Quiet}" ToolTip="检查已移出列表的任务留下的下载分片"/>
               <Button Name="Retry" DockPanel.Dock="Right" Content="重试失败" Tag="&#xE72C;" Style="{StaticResource Quiet}" ToolTip="重试全部失败任务"/>
             </DockPanel>
             <DockPanel Name="BulkTools" Visibility="Collapsed" Margin="18,0,11,0" LastChildFill="False">
@@ -387,6 +391,7 @@
               <Button Name="StartChosen" Content="开始" Tag="&#xE768;" Style="{StaticResource Accent}" ToolTip="开始、继续或重试所选任务，未勾选时处理搜索结果"/>
               <Button Name="PauseChosen" Content="暂停" Tag="&#xE769;" BorderBrush="#D9DFDB" Margin="8,0" ToolTip="暂停所选任务，未勾选时暂停搜索结果中的任务"/>
               <Button Name="Unmark" DockPanel.Dock="Right" Content="取消选择" Style="{StaticResource Quiet}" ToolTip="取消选择  Esc"/>
+              <Button Name="DeleteChosen" DockPanel.Dock="Right" Tag="&#xE74D;" Content="删除" Foreground="#A83332" Background="#FFF1ED" Style="{StaticResource Quiet}" Margin="4,0" ToolTip="仅移出列表，或同时删除勾选任务的本地文件"/>
               <Button Name="CopyChosen" DockPanel.Dock="Right" Tag="&#xE8C8;" Content="复制链接" Style="{StaticResource Quiet}"/>
             </DockPanel>
             <Border Grid.Row="1" Background="#F6F9F7" BorderBrush="#EDF1ED" BorderThickness="0,1">
@@ -491,7 +496,7 @@
     <Grid Grid.ColumnSpan="2" Name="Overlay" Visibility="Collapsed" Background="#6610251A" shell:WindowChrome.IsHitTestVisibleInChrome="True">
       <Border CornerRadius="26" Background="White" Width="558" VerticalAlignment="Center" Padding="28,18,28,19">
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+        <ScrollViewer Name="DialogScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
           <DockPanel Margin="0,0,0,15">
             <Button Name="Dismiss" DockPanel.Dock="Right" Tag="&#xE8BB;" ToolTip="关闭" Style="{StaticResource Small}"/>
             <TextBlock Name="ModalTitle" Text="下载设置" FontSize="21" FontWeight="Bold" VerticalAlignment="Center"/>
@@ -617,7 +622,20 @@
               <Button Name="SaveOptions" Content="保存参数" Style="{StaticResource Accent}" HorizontalAlignment="Right"/>
             </DockPanel>
           </StackPanel>
+          <StackPanel Name="DeleteBody" Visibility="Collapsed">
+            <TextBlock Name="DeleteSummary" FontSize="16" FontWeight="SemiBold" Foreground="#203B2B" TextWrapping="Wrap"/>
+            <TextBlock Name="DeleteScope" Foreground="#54685C" TextWrapping="Wrap" LineHeight="21" Margin="0,7,0,13" FontSize="13"/>
+            <TextBox Name="DeleteFiles" IsReadOnly="True" Background="#F3F6F3" FontSize="13" MaxHeight="210" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+            <CheckBox Name="Permanent" Content="永久删除，跳过回收站" Margin="0,17,0,7" Foreground="#9E3631"/>
+            <TextBlock Name="DeleteTip" TextWrapping="Wrap" FontSize="13" Foreground="#625C52" LineHeight="21" Margin="0,0,0,18"/>
+            <DockPanel LastChildFill="False">
+              <Button Name="CancelDelete" Content="取消" BorderBrush="#DCE4DE" IsCancel="False"/>
+              <Button Name="DoDelete" DockPanel.Dock="Right" Content="移至回收站" Background="#A43633" Foreground="White" Margin="10,0,0,0"/>
+              <Button Name="RemoveOnly" DockPanel.Dock="Right" Content="仅移出列表" Background="#EEF2EF" ToolTip="保留文件、分片和历史记录，可撤销"/>
+            </DockPanel>
+          </StackPanel>
           <StackPanel Name="ConfigBody">
+            <StackPanel Name="LocationPanel">
             <TextBlock Text="保存位置" FontWeight="SemiBold"/>
             <DockPanel Margin="0,8,0,10">
               <Button Name="Browse" DockPanel.Dock="Right" Content="浏览" Background="#EFF4EC" Margin="9,0,0,0"/>
@@ -626,10 +644,41 @@
             <CheckBox Name="Daily" Content="按粘贴日期创建子目录（年月日）"/>
             <TextBlock Name="Preview" Foreground="{StaticResource Grey}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,9,0,14"/>
             <Border Height="1" Background="#E6EAE6" Margin="0,0,0,16"/>
-            <DockPanel>
-              <CheckBox Name="ProxyOn" Content="使用代理" VerticalAlignment="Center" Margin="0,0,12,0"/>
-              <TextBox Name="ProxyBox" IsEnabled="{Binding IsChecked,ElementName=ProxyOn}" ToolTip="HTTP 代理地址"/>
+            </StackPanel>
+            <DockPanel Margin="0,0,0,7">
+              <Button Name="ExpandGuide" DockPanel.Dock="Right" Content="查看教程" Foreground="#3C6627" Style="{StaticResource Quiet}" Height="25"/>
+              <TextBlock Text="连接方式" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </DockPanel>
+            <Border Background="#EFF4F1" CornerRadius="13" Padding="4">
+              <UniformGrid Columns="3">
+                <RadioButton Name="ProxyAuto" GroupName="Route" Style="{StaticResource OptionsTab}" Content="跟随系统"/>
+                <RadioButton Name="ProxyManual" GroupName="Route" Style="{StaticResource OptionsTab}" Content="手动设置"/>
+                <RadioButton Name="ProxyDirect" GroupName="Route" Style="{StaticResource OptionsTab}" Content="直连"/>
+              </UniformGrid>
+            </Border>
+            <DockPanel Name="ProxyInput" Margin="0,10,0,0">
+              <TextBlock Text="代理地址" VerticalAlignment="Center" Margin="0,0,12,0"/>
+              <TextBox Name="ProxyBox" ToolTip="HTTP 代理地址，不含用户名和密码" MaxLength="512"/>
+            </DockPanel>
+            <DockPanel Margin="1,7,0,0">
+              <Button Name="RefreshProxy" DockPanel.Dock="Right" Content="重新检测" Tag="&#xE72C;" Style="{StaticResource Quiet}" Foreground="#386025" Height="28" Margin="6,0,0,0"/>
+              <TextBlock Name="ProxyState" VerticalAlignment="Center" FontSize="13" Foreground="#41654A" TextWrapping="Wrap" LineHeight="20"/>
+            </DockPanel>
+            <StackPanel Name="ProxyTutorial" Margin="0,16,0,0">
+              <Border Background="#F1F6EF" CornerRadius="16" Padding="17,14">
+                <StackPanel>
+                  <TextBlock Text="01    启动代理客户端" FontWeight="SemiBold" Foreground="#1E422B"/>
+                  <TextBlock Text="打开你正在使用的代理软件，连接节点并开启「系统代理」。在浏览器中确认目标网页可以播放。" TextWrapping="Wrap" Foreground="#495F50" FontSize="13" LineHeight="21" Margin="0,5,0,13"/>
+                  <TextBlock Text="02    选择「跟随系统」" FontWeight="SemiBold" Foreground="#1E422B"/>
+                  <TextBlock Text="点击「重新检测」。若仍为直连，可在 Windows 设置 → 网络和 Internet → 代理 中核对地址和端口。" TextWrapping="Wrap" Foreground="#495F50" FontSize="13" LineHeight="21" Margin="0,5,0,13"/>
+                  <TextBlock Text="03    必要时手动填写" FontWeight="SemiBold" Foreground="#1E422B"/>
+                  <TextBlock Text="切到「手动设置」，填入客户端提供的 HTTP 地址和端口。只提供端口时，输入 localhost 加英文冒号和实际端口号。" TextWrapping="Wrap" Foreground="#495F50" FontSize="13" LineHeight="21" Margin="0,5,0,0"/>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="保存后点击「重试失败」。正在下载的任务需暂停再继续，才会切换连接。本软件不提供代理服务，也不会修改系统设置。" TextWrapping="Wrap" Foreground="#57695F" FontSize="13" Margin="1,12,0,0" LineHeight="21"/>
+              <Button Name="SaveProxy" Style="{StaticResource Accent}" Content="保存代理设置" HorizontalAlignment="Right" Margin="0,17,0,0"/>
+            </StackPanel>
+            <StackPanel Name="DownloadPanel">
             <Border Background="#F2F6F3" CornerRadius="14" Padding="14,11" Margin="0,13,0,0">
               <StackPanel>
                 <DockPanel>
@@ -677,6 +726,7 @@
               <Button Name="Defaults" Content="恢复默认" HorizontalAlignment="Left"/>
               <Button Name="Save" Content="保存设置" Style="{StaticResource Accent}" HorizontalAlignment="Right"/>
             </DockPanel>
+            </StackPanel>
           </StackPanel>
           <StackPanel Name="ImportBody" Visibility="Collapsed">
             <Border Background="#EFF6E8" CornerRadius="14" Padding="15,13">

@@ -146,7 +146,7 @@ namespace Qingzhou {
         }
 #endif
         void Init() {
-            config=Files.Read<Config>(Files.Settings);
+            config=Config.Load();
             if(config.Defaults==null)config.Defaults=new DownloadOptions();
             scheduler.Reset(config);
             var legacyFiles=new List<Row>();
@@ -307,6 +307,7 @@ namespace Qingzhou {
                 e.Handled=true;
             };
             SetupDialogs();
+            SetupCleanup();
             SetupOptions();
             SetupImport();
             meter.Tick+=(s,e)=>{
@@ -353,6 +354,7 @@ namespace Qingzhou {
             Btn("Unmark").Content=filtering?"清空搜索":"取消选择";
             Btn("Unmark").ToolTip=Btn("Unmark").Content+"  Esc";
             Btn("CopyChosen").IsEnabled=targets.Count>0;
+            Show("DeleteChosen",n>0);
             Btn("StartChosen").IsEnabled=!pausingAll && targets.Any(r=>r.CanStart);
             Btn("PauseChosen").IsEnabled=!pausingAll && targets.Any(r=>r.State=="下载中" || r.State=="排队中");
         }
@@ -360,6 +362,8 @@ namespace Qingzhou {
             Label("VersionLabel").Text="v"+Release.Version;
             Get<Grid>("Root").SizeChanged+=(s,e)=>{
                 bool narrow=e.NewSize.Width<1060;
+                Get<Border>("SearchPanel").Width=Math.Min(240,Math.Max(116,e.NewSize.Width-(narrow?766:835)));
+                Show("SearchKey",e.NewSize.Width>=1000 && string.IsNullOrEmpty(Box("Search").Text));
                 ((ColumnDefinition)win.FindName("RailWidth")).Width=new GridLength(narrow?194:232);
                 ((RowDefinition)win.FindName("MastHeight")).Height=new GridLength(e.NewSize.Height<670?108:124);
                 Get<Grid>("Workspace").Margin=new Thickness(narrow?15:24,0,narrow?15:24,0);
@@ -369,7 +373,7 @@ namespace Qingzhou {
             search.TextChanged+=(s,e)=>{
                 query=search.Text.Trim();
                 Show("SearchHint",search.Text.Length==0);
-                Show("SearchKey",search.Text.Length==0);
+                Show("SearchKey",search.Text.Length==0 && win.ActualWidth>=1000);
                 Show("ResetSearch",search.Text.Length!=0);
                 MarkVisible(false);
                 Update();
@@ -484,7 +488,7 @@ namespace Qingzhou {
             Label("Dir").Text=path;
             Label("Dir").ToolTip=path;
             Label("Network").Text=(config.Cookies==null?"":(config.Cookies.Browser??"Cookie 文件")+"  ·  ")+
-                (config.UseProxy?"代理  ·  "+config.Proxy.Replace("http://",""):"直连");
+                (config.SystemProxy?"跟随系统代理":config.UseProxy?"手动代理":"直连");
         }
         void SaveQueue() {
             try {
@@ -585,7 +589,7 @@ namespace Qingzhou {
                     }else dupes++;
                     continue;
                 }
-                rows.Add(new Row(new Job{Url=s,AddedDay=day}));count++;
+                rows.Add(new Row(new Job{Url=s,AddedDay=day,RetryUnverified=history.WasDeleted(s)}));count++;
             }
             if(seen.Count==0) {
                 if(!silent){Tell("未识别到链接，请粘贴以 http:// 或 https:// 开头的网址",true);Input.Focus();}
@@ -644,7 +648,10 @@ namespace Qingzhou {
                 else OpenFolder(r.Data.Folder!=null?Files.Absolute(r.Data.Folder):config.Destination(r.Data.AddedDay));
             });
             menu.Items.Add(new Separator());
-            Option("从列表移除","\uE711",()=>RemoveRows(item=>item==r),r.Removable);
+            Row[] selection=r.Marked?Chosen().ToArray():new[]{r};
+            string suffix=selection.Length>1?"（"+selection.Length+" 项）":"";
+            Option("仅移出列表"+suffix,"\uE711",()=>RemoveRows(selection.Contains),selection.All(item=>item.Removable));
+            Option("删除任务和文件"+suffix,"\uE74D",()=>ShowDelete(selection));
             menu.IsOpen=true;
         }
 
@@ -743,6 +750,7 @@ namespace Qingzhou {
             }
         }
         void OnClosing(object sender,CancelEventArgs e) {
+            if(deleting){e.Cancel=true;return;}
             if(!Busy)return;
             e.Cancel=true;
             if(closing)return;
@@ -766,7 +774,12 @@ namespace Qingzhou {
                 else Tell("文件不存在或已被移动",true);
             } catch(Exception ex) {Warn(ex.Message);}
         }
-        void CloseModal() {pendingCookies=null;ClearImport();Show("OptionsBody",false);Show("Overlay",false);detail=null;SetMainEnabled(true);}
+        void CloseModal() {
+            if(deleting)return;
+            deletion=null;deleteRequest++;proxyRequest++;
+            pendingCookies=null;ClearImport();Show("OptionsBody",false);Show("DeleteBody",false);
+            Show("Overlay",false);detail=null;SetMainEnabled(true);
+        }
         void SetMainEnabled(bool value) {
             var root=Get<Grid>("Root");
             root.Children[0].IsEnabled=root.Children[1].IsEnabled=value;
@@ -804,9 +817,11 @@ namespace Qingzhou {
                 Row r=detail; CloseModal();
                 if(r.State!="已跳过" || r.Data.FileName!=null)Act(r);
             });
-            Click("Settings",()=>{Fill(config);OpenModal(true);});
-            Click("ChangeDir",()=>{Fill(config);OpenModal(true);Box("PathBox").Focus();Box("PathBox").SelectAll();});
-            Click("Defaults",()=>Fill(new Config()));
+            Click("Settings",()=>OpenSettings(false));
+            Click("ProxyGuide",()=>OpenSettings(true));
+            Click("ChangeDir",()=>{OpenSettings(false);Box("PathBox").Focus();Box("PathBox").SelectAll();});
+            Click("Defaults",()=>Fill(Config.Fresh()));
+            SetupProxy();
             foreach(string name in CookieBrowsers)
                 Get<RadioButton>("Use"+name).Click+=(s,e)=>PreviewCookies(SiteCookies.FromBrowser(name));
             Click("ClearCookies",()=>PreviewCookies(null));
@@ -820,10 +835,7 @@ namespace Qingzhou {
             Click("Save",()=>{
                 try {
                     var c=ReadFields();
-                    if(c.UseProxy && (!Uri.TryCreate(c.Proxy,UriKind.Absolute,out var proxy) ||
-                       proxy.Scheme!="http" || proxy.UserInfo!="" || proxy.Host=="" || proxy.PathAndQuery!="/"
-                       || proxy.Fragment!="" || c.Proxy.Any(char.IsWhiteSpace)))
-                        throw new InvalidDataException("请填写有效的 HTTP 代理，例如 http://localhost:8080");
+                    if(c.UseProxy)c.Proxy=ProxyRoute.Manual(c.Proxy);
                     if(c.Cookies!=null && c.SkipCheck)throw new InvalidDataException("使用 Cookie 时请关闭「跳过 aria2c 证书校验」。");
                     Directory.CreateDirectory(Files.Absolute(c.Folder));
                     Files.Save(Files.Settings,c);
@@ -857,7 +869,9 @@ namespace Qingzhou {
                 throw new InvalidDataException("请填写有效的文件夹路径。");
             return new Config {Folder=Files.Portable(folder),Daily=Check("Daily").IsChecked==true,
                 MoveOnImport=config.MoveOnImport,Defaults=config.Defaults,Cookies=pendingCookies,
-                UseProxy=Check("ProxyOn").IsChecked==true,Proxy=Box("ProxyBox").Text.Trim(),
+                SystemProxy=Get<RadioButton>("ProxyAuto").IsChecked==true,
+                UseProxy=Get<RadioButton>("ProxyManual").IsChecked==true,
+                Proxy=Get<RadioButton>("ProxyManual").IsChecked==true?Box("ProxyBox").Text.Trim():config.Proxy,
                 Adaptive=Check("Adaptive").IsChecked==true,Turbo=Check("Turbo").IsChecked==true,Parallel=Get<ComboBox>("Workers").SelectedIndex+1,
                 Fragments=Get<ComboBox>("Fragments").SelectedItem is ComboBoxItem chosen ? int.Parse(chosen.Content.ToString()):16,
                 Safari=Check("Safari").IsChecked==true, SkipCheck=Check("SkipCheck").IsChecked==true};
@@ -876,7 +890,9 @@ namespace Qingzhou {
             var index=Array.IndexOf(new[]{8,12,16,24,32},c.Fragments);
             Get<ComboBox>("Fragments").SelectedIndex=index<0?2:index;
             Box("PathBox").Text=c.Folder; Check("Daily").IsChecked=c.Daily;
-            Check("ProxyOn").IsChecked=c.UseProxy;Box("ProxyBox").Text=c.Proxy;
+            Box("ProxyBox").Text=c.Proxy;
+            Get<RadioButton>(c.SystemProxy?"ProxyAuto":c.UseProxy?"ProxyManual":"ProxyDirect").IsChecked=true;
+            UpdateProxy();
             Check("Safari").IsChecked=c.Safari;Check("SkipCheck").IsChecked=c.SkipCheck;
             Preview();
         }

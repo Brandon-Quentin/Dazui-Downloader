@@ -19,6 +19,7 @@ namespace Qingzhou {
         public string DownloadedAt { get; set; }
         public string LastPasteDay { get; set; }
         public bool AudioOnly {get;set;}
+        public bool Deleted {get;set;}
     }
 
     // Keep successful downloads independent of the visible task list and yt-dlp's ID archive.
@@ -67,7 +68,15 @@ namespace Qingzhou {
             File.WriteAllText(tmp,old+(old.Length>0&&!old.EndsWith("\n")?"\n":"")+string.Join("\n",missing)+"\n",new UTF8Encoding(false));
             File.Replace(tmp,Files.Archive,null);
         }
-        public SavedVideo Find(string link)=>index.TryGetValue(Key(link),out var s)?s:null;
+        public IEnumerable<SavedVideo> Records=>index.Values;
+        public SavedVideo Find(string link)=>index.TryGetValue(Key(link),out var s) && (!s.Deleted || Exists(s))?s:null;
+        public bool WasDeleted(string link)=>index.TryGetValue(Key(link),out var s) && s.Deleted && !Exists(s);
+        public void MarkDeleted(IEnumerable<SavedVideo> files){
+            var items=files.Distinct().ToArray();
+            if(items.Length==0)return;
+            foreach(var item in items)item.Deleted=true;
+            Save();
+        }
         public static bool Exists(SavedVideo s) {
             if(s==null || s.Bytes<=0 || string.IsNullOrEmpty(s.FileName))return false;
             var info=new FileInfo(Files.Absolute(s.FileName));
@@ -141,7 +150,8 @@ namespace Qingzhou {
 
         public SavedVideo Reuse(string link,string folder,string day,bool moveOnImport,out bool moved) {
             moved=false;
-            if(!index.TryGetValue(Key(link),out var saved))return null;
+            var saved=Find(link);
+            if(saved==null)return null;
             string path=Files.Absolute(saved.FileName);
             var info=new FileInfo(path);
             if(!Exists(saved))

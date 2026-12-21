@@ -6,7 +6,7 @@
   <p>
     <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Setup.exe"><strong>Windows 安装包</strong></a>　·　<a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-win-x64.zip">便携版 ZIP</a>　·　<a href="#sites">支持的网站</a>　·　<a href="#install">升级与迁移</a>
   </p>
-  <sub>遥遥领先　·　v1.5.0　·　Windows 10 / 11 x64　·　.NET Framework 4.8</sub>
+  <sub>遥遥领先　·　v1.6.0　·　Windows 10 / 11 x64　·　.NET Framework 4.8</sub>
 </div>
 
 <a id="quickstart"></a>
@@ -21,7 +21,26 @@
 
 ![大嘴下载器实际下载中国空间站、上海延时摄影和动画预告等公开视频](main.png)
 
-<p align="center"><sub>v1.5.0 实际下载画面 · 哔哩哔哩、YouTube、微博、Dailymotion、Niconico 公开播放页。速率为实时采样，已隐藏本机路径和代理地址。</sub></p>
+<p align="center"><sub>v1.6.0 实际下载画面 · 哔哩哔哩、YouTube、微博、Dailymotion、Niconico 公开播放页。速率为实时采样，已隐藏本机路径和代理地址。</sub></p>
+
+## 代理设置
+
+首页顶部的 **代理设置与教程** 提供三种连接方式。全新安装默认跟随 Windows，升级保留原有选择。
+
+| 连接方式 | 配置方法 |
+| --- | --- |
+| 跟随系统 | 在代理客户端开启系统代理，点击「重新检测」并保存。每个任务在开始或重试时按目标站点读取 Windows 代理规则 |
+| 手动设置 | 填入客户端的 HTTP 代理地址和端口。示例为 localhost:8080，请使用实际端口，不含账号和密码 |
+| 直连 | 下载器直接连接网站，适用于本地网络可直接访问的来源 |
+
+下载器不提供代理服务，也不会修改 Windows 设置。检测结果只反映站点路由和本机端口状态。修改后，正在下载的任务需暂停再继续才会切换连接。
+
+<details open>
+<summary><strong>查看代理配置界面</strong></summary>
+
+<p align="center"><img src="proxy.png" width="558" alt="跟随系统、手动设置、直连和代理配置教程"></p>
+
+</details>
 
 <a id="sites"></a>
 ## 网站与链接类型
@@ -50,7 +69,7 @@
 默认音视频模式先检查可用音轨，下载后再校验媒体。只需画面时，可在「下载参数 → 下载内容」中选择「仅视频」。点击任务可查看状态、诊断信息和处理建议。
 
 
-<details>
+<details open>
 <summary><strong>查看浏览器登录与音轨设置</strong></summary>
 
 <img src="settings.png" width="48%" align="top" alt="下载设置和登录状态"> <img src="options.png" width="48%" align="top" alt="音轨检查与字幕参数">
@@ -67,11 +86,24 @@
 | 暂停与续传 | 支持单项或批量暂停、继续下载。断点续传取决于视频来源 |
 | 搜索与筛选 | 按 **Ctrl + F** 搜索标题、域名、网址或八位日期，如 `20260506`。侧栏可按任务状态筛选 |
 | 任务重试 | 支持查看任务详情、单项重试和批量重试 |
-| 清理与撤销 | 「清除已完成」保留视频文件和下载历史。「撤销」可恢复本次运行中最近一次移除的任务 |
+| 仅移出列表 | 保留视频、分片和下载历史。「撤销」可恢复本次运行中最近一次移出的任务 |
+| 删除任务和文件 | 勾选任务后点击「删除」，也可右键操作。确认前列出关联文件及大小。默认移至回收站，永久删除需要再次确认 |
+| 清理残留 | 检查当前下载目录及日期子目录中已移出队列的任务分片。保留在队任务的分片和已完成的视频 |
+
+删除文件后保留下载历史，重新导入原链接可再次下载。回收站内的文件仍占用磁盘空间。批量删除需要明确勾选任务。
+
+<details open>
+<summary><strong>查看多选工具栏和删除确认界面</strong></summary>
+
+![已完成任务的批量操作](bulk.png)
+
+<p align="center"><img src="delete.png" width="558" alt="删除前核对文件数量、占用空间和回收站选项"></p>
+
+</details>
 
 搜索时，批量操作仅作用于当前分类的匹配项。勾选任务后，操作范围限于所选项。切换分类或修改搜索词会取消勾选。
 
-<details>
+<details open>
 <summary><strong>批量导入预览</strong></summary>
 
 ![下载前预检同一批公开播放页](import.png)
@@ -80,7 +112,7 @@
 
 ## 下载与归档
 
-<details>
+<details open>
 <summary><strong>日期归档与历史文件找回</strong></summary>
 
 默认按任务加入日期归档。5 月 1 日加入的任务，即使次日完成，文件仍保存在 5 月 1 日的目录。5 月 6 日再次导入同一链接并匹配成功后，原文件会移至 5 月 6 日的目录。
@@ -91,7 +123,7 @@
 
 </details>
 
-<details>
+<details open>
 <summary><strong>下载速度与并发设置</strong></summary>
 
 侧栏显示最近 60 秒的总下载速度曲线。速度按最近 10 秒新增的下载数据估算，排除续传前已下载的部分。
@@ -103,11 +135,11 @@
 
 自适应并发默认开启。持续降速或频繁重试时，软件会减少后续任务的并发量，速度稳定后逐步恢复。调整不会中断正在下载的任务。
 
-暂停下载后可在「设置」中调整参数。建议从单任务、8 个分片开始，逐步提高并发量并比较持续下载速度。软件默认直连，支持 HTTP 代理。
+暂停下载后可在「设置」中调整参数。建议从单任务、8 个分片开始，逐步提高并发量并比较持续下载速度。
 
 </details>
 
-<details>
+<details open>
 <summary><strong>音视频合并与文件校验</strong></summary>
 
 可选择分辨率、帧率和源音轨音质，三者均提供「最高」选项。暂停续传的任务沿用原参数。
@@ -129,7 +161,7 @@
 
 队列和历史记录包含原始链接，可能带有访问参数。反馈问题时请隐去链接、文件名、个人路径和代理信息，避免上传运行目录。
 
-<details>
+<details open>
 <summary><strong>便携版组件配置</strong></summary>
 
 在主程序所在目录新建 `工具` 文件夹，将以下四个可执行文件直接放入该文件夹。
@@ -147,7 +179,7 @@
 </details>
 
 <a id="build"></a>
-<details>
+<details open>
 <summary><strong>源码构建与目录说明</strong></summary>
 
 准备 64 位 Windows、.NET SDK、.NET Framework 4.8 Developer Pack 和 PowerShell 7。在仓库根目录执行以下命令。
@@ -165,6 +197,7 @@
 | [Import.cs](Import.cs) 和 [History.cs](History.cs) | 导入预检、去重、文件找回与归档 |
 | [Engine.cs](Engine.cs) 和 [Transfer.cs](Transfer.cs) | 下载进程、流量统计、并发调节与校验 |
 | [Access.cs](Access.cs) 和 [Preferences.cs](Preferences.cs) | 站点 Cookie、错误分类和下载参数 |
+| [Proxy.cs](Proxy.cs) 和 [Cleanup.cs](Cleanup.cs) | 系统代理识别、删除与残留清理 |
 | [Setup.cs](Setup.cs) 和 [Setup.xaml](Setup.xaml) | 安装程序 |
 | [logo.png](logo.png) 和 [Version.cs](Version.cs) | 品牌标志与版本信息 |
 

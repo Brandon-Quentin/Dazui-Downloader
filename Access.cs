@@ -108,10 +108,10 @@ namespace Qingzhou {
             if(Has("empty media response"))return "网站未返回媒体。请先在原站检查视频和登录状态。";
             if(Has("unsupported url"))return "暂不支持此链接。请使用单个视频的播放页。";
             if(Has("video is unavailable","video unavailable","not found.","has been removed","has been deleted","does not exist") || Http("404") || Http("410"))return "链接失效或视频不可用。请核对原始播放页。";
-            if(Has("proxy","代理"))return "代理连接失败。请检查代理地址和运行状态。";
+            if(Has("proxy","代理"))return "代理连接失败。打开「代理设置与教程」检查客户端和端口。";
             if(Has("certificate","ssl error"))return "证书校验失败。请检查系统时间和网络连接。";
-            if(Has("timed out","timeout","超时"))return "网络超时。请检查连接或稍后重试。";
-            if(Has("failed to connect","unable to connect","network is unreachable","connection reset","connection refused","resolve host","getaddrinfo","name resolution","network error"))return "网络连接失败。请检查网络和域名解析。";
+            if(Has("timed out","timeout","超时","curl: (28)"))return "连接超时。请检查网络，或打开「代理设置与教程」后重试。";
+            if(Has("failed to connect","unable to connect","network is unreachable","connection reset","connection refused","resolve host","getaddrinfo","name resolution","network error"))return "网络连接失败。请检查网络和「代理设置与教程」。";
             if(Http("429"))return "请求过于频繁。请降低并发并稍后重试。";
             if(Http("403") || Http("474"))return "网站拒绝媒体请求。请检查链接有效期和访问权限。";
             if(Format(s) || Has("no video formats found"))return "没有匹配格式。请放宽画质限制或更换下载内容。";
