@@ -105,7 +105,37 @@ namespace Qingzhou {
             }
         }
 
-        [STAThread] static void Main(){
+        internal static string UpgradeTarget(string folder){
+            var stage=new DirectoryInfo(folder);
+            if(!System.Text.RegularExpressions.Regex.IsMatch(stage.Name,@"^qz-[a-f0-9]{32}$") ||
+                stage.Parent?.Name!="临时" || stage.Parent.Parent?.Name!="数据" || stage.Parent.Parent.Parent==null)
+                throw new IOException("升级目录无效。");
+            var target=stage.Parent.Parent.Parent;
+            foreach(var dir in new[]{stage,stage.Parent,stage.Parent.Parent,target})
+                if((dir.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException("请选择普通软件目录。");
+            var path=Path.Combine(target.FullName,App);
+            if(!File.Exists(path) || (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0 ||
+               AssemblyName.GetAssemblyName(path).Version>=new Version(Release.Version+".0"))
+                throw new IOException("当前版本已更新或原程序不可用。");
+            return target.FullName;
+        }
+        static void ApplyUpdate(){
+            try{
+                string target=UpgradeTarget(AppDomain.CurrentDomain.BaseDirectory);
+                string gate=Path.Combine(target,"数据","运行.lock");
+                for(int n=0;n<150 && File.Exists(gate);n++)Thread.Sleep(100);
+                if(File.Exists(gate))throw new IOException("请先退出运行中的大嘴下载器。");
+                Thread.Sleep(300);
+                Install(target,(pct,message)=>{},CancellationToken.None).GetAwaiter().GetResult();
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(target,App)){
+                    WorkingDirectory=target,UseShellExecute=false
+                });
+            }catch(Exception ex){
+                MessageBox.Show(ex.GetBaseException().Message+"\n请重新打开大嘴下载器，或从 GitHub 下载正式版。","升级未完成",MessageBoxButton.OK,MessageBoxImage.Warning);
+            }
+        }
+        [STAThread] static void Main(string[] args){
+            if(args.Length==1 && args[0]=="--update"){ApplyUpdate();return;}
             var app=new Application();
             Window w;using(var input=Resource("Setup.xaml"))w=(Window)XamlReader.Load(input);
             T Find<T>(string id) where T:FrameworkElement=>(T)w.FindName(id);

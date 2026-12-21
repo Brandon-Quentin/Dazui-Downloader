@@ -307,6 +307,7 @@ namespace Qingzhou {
                 e.Handled=true;
             };
             SetupDialogs();
+            SetupUpdates();
             SetupCleanup();
             SetupOptions();
             SetupImport();
@@ -359,7 +360,8 @@ namespace Qingzhou {
             Btn("PauseChosen").IsEnabled=!pausingAll && targets.Any(r=>r.State=="下载中" || r.State=="排队中");
         }
         void SetupWorkspace() {
-            Label("VersionLabel").Text="v"+Release.Version;
+            Label("VersionLabel").Text="当前版本    v"+Release.Version+"    ·    Windows x64";
+            Btn("Updates").ToolTip="当前版本 v"+Release.Version+"，检查更新或前往 GitHub";
             Get<Grid>("Root").SizeChanged+=(s,e)=>{
                 bool narrow=e.NewSize.Width<1060;
                 Get<Border>("SearchPanel").Width=Math.Min(240,Math.Max(116,e.NewSize.Width-(narrow?766:835)));
@@ -777,6 +779,7 @@ namespace Qingzhou {
         void CloseModal() {
             if(deleting)return;
             deletion=null;deleteRequest++;proxyRequest++;
+            Show("UpdateBody",false);updateTransfer?.Cancel();
             pendingCookies=null;ClearImport();Show("OptionsBody",false);Show("DeleteBody",false);
             Show("Overlay",false);detail=null;SetMainEnabled(true);
         }
@@ -842,7 +845,7 @@ namespace Qingzhou {
                     bool change=c.Folder!=config.Folder || c.Daily!=config.Daily;
                     config=c;scheduler.Reset(c);
                     if(change) foreach(var r in rows.Where(x=>x.Tab==4 || x.Tab==1 || x.Tab==5)) r.Data.Folder=null;
-                    SaveQueue(); UpdatePath(); UpdateSpeed(); CloseModal(); Tell("设置已保存");
+                    SaveQueue(); UpdatePath(); UpdateSpeed(); CloseModal(); RefreshHomeProxy(); Tell("设置已保存");
                 }catch(Exception ex){Warn("无法保存设置\n"+ex.Message);}
             });
             Click("Browse",()=>{

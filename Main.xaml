@@ -58,6 +58,34 @@
     <Style x:Key="Caption" TargetType="Button" BasedOn="{StaticResource Small}">
       <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#36453C"/>
     </Style>
+    <Style x:Key="RouteCard" TargetType="Border">
+      <Setter Property="CornerRadius" Value="14"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Background" Value="#EDF4F1"/><Setter Property="BorderBrush" Value="#D6E4DC"/>
+      <Setter Property="TextElement.Foreground" Value="#305846"/>
+      <Style.Triggers>
+        <Trigger Property="Tag" Value="Ready">
+          <Setter Property="Background" Value="#E3F7EA"/><Setter Property="BorderBrush" Value="#ADE1C0"/>
+          <Setter Property="TextElement.Foreground" Value="#09613E"/>
+        </Trigger>
+        <Trigger Property="Tag" Value="Attention">
+          <Setter Property="Background" Value="#FFF5E2"/><Setter Property="BorderBrush" Value="#F2D49C"/>
+          <Setter Property="TextElement.Foreground" Value="#884907"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="RouteIcon" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="20"/>
+      <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="0,0,10,0"/>
+      <Setter Property="Text" Value="&#xE946;"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Tag,RelativeSource={RelativeSource AncestorType=Border}}" Value="Ready">
+          <Setter Property="Text" Value="&#xE930;"/><Setter Property="Foreground" Value="#078451"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Tag,RelativeSource={RelativeSource AncestorType=Border}}" Value="Attention">
+          <Setter Property="Text" Value="&#xE7BA;"/>
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
     <Style x:Key="Nav" TargetType="RadioButton">
       <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#D1DFD7"/>
       <Setter Property="Height" Value="43"/><Setter Property="Margin" Value="0,2"/>
@@ -285,14 +313,14 @@
             <TextBlock Name="Mode" Foreground="#C0D4C5" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="当前调度模式、同时下载的任务上限和每项分片上限"/>
           </StackPanel>
         </Border>
-        <DockPanel Grid.Row="4" Margin="2,0,9,0">
-          <Button Name="Settings" ToolTipService.ShowOnDisabled="True" Tag="&#xE713;" Content="设置" Foreground="White" Padding="8,0" ToolTip="下载设置"/>
-          <TextBlock Name="VersionLabel" FontSize="12" FontFamily="Segoe UI" Foreground="#91A59B" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+        <DockPanel Grid.Row="4" Margin="2,0,2,0">
+          <Button Name="Settings" ToolTipService.ShowOnDisabled="True" Tag="&#xE713;" Content="设置" Foreground="White" Padding="5,0" ToolTip="下载设置"/>
+          <Button Name="Updates" HorizontalAlignment="Right" Tag="&#xE895;" Content="检查更新" FontSize="13" Foreground="#DEF3DB" Padding="6,0" ToolTip="检查新版本或前往 GitHub"/>
         </DockPanel>
       </Grid>
     </Border>
     <Grid Grid.Column="1" Margin="24,0,24,0" Name="Workspace">
-      <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition Height="62"/><RowDefinition Height="48"/><RowDefinition/><RowDefinition Height="40"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition Height="Auto"/><RowDefinition Height="48"/><RowDefinition/><RowDefinition Height="40"/></Grid.RowDefinitions>
       <DockPanel>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <TextBlock Name="Heading" FontSize="24" FontWeight="Bold" Foreground="#13261F"/>
@@ -302,9 +330,8 @@
             <Button Name="Options" Height="34" FontSize="13" Padding="12,0" Tag="&#xE9E9;" Margin="14,0,0,0"
                     Content="下载参数  ·  自动" Background="#FFFFFF" BorderBrush="#D4E0D8" Foreground="#244735"
                     ToolTip="默认下载参数 · 画质、格式、音轨、字幕和传输" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-          <Button Name="ProxyGuide" Height="34" FontSize="13" Padding="11,0" Tag="&#xE774;" Margin="8,0,0,0"
-                  Content="代理设置与教程" Background="#E4F2D8" BorderBrush="#D3E8C1" Foreground="#284922"
-                  ToolTip="自动使用 Windows 代理，或查看手动配置步骤" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+          <Button Name="NewVersion" Visibility="Collapsed" Margin="9,0,0,0" Height="34" Padding="11,0" Tag="&#xE895;" FontSize="13" FontWeight="SemiBold"
+                  Background="#C0FA67" Foreground="#17321C" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="13,0,-11,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
           <Button Name="Minimize" Style="{StaticResource Caption}" Tag="&#xE921;" ToolTip="最小化"/>
@@ -323,7 +350,18 @@
           </DockPanel>
         </Border>
       </DockPanel>
-        <Border Name="EntryCard" Grid.Row="1" Background="White" BorderThickness="1" CornerRadius="16">
+      <StackPanel Grid.Row="1">
+        <Border Name="HomeProxy" Style="{StaticResource RouteCard}" Padding="16,7,8,7" Margin="0,0,0,10">
+          <DockPanel>
+            <Button Name="ProxyGuide" DockPanel.Dock="Right" Height="32" FontSize="13" Padding="12,0" Tag="&#xE774;" Margin="8,0,0,0"
+                    Content="代理设置与教程" Background="White" BorderBrush="#CFDBD3" Foreground="#214B35" FontWeight="SemiBold"
+                    ToolTip="重新检测系统代理，或查看 Clash、v2rayN 等软件的端口配置步骤"/>
+            <TextBlock Style="{StaticResource RouteIcon}"/>
+            <TextBlock Name="HomeProxyTitle" Text="正在检测系统代理" VerticalAlignment="Center" FontSize="15" FontWeight="Bold" Margin="0,0,14,0"/>
+            <TextBlock Name="HomeProxyHint" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center"/>
+          </DockPanel>
+        </Border>
+        <Border Name="EntryCard" Height="62" Background="White" BorderThickness="1" CornerRadius="16">
           <Border.Style><Style TargetType="Border"><Setter Property="BorderBrush" Value="#D3DDD5"/><Style.Triggers>
             <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#AACF77"/></Trigger>
           </Style.Triggers></Style></Border.Style>
@@ -340,6 +378,7 @@
             </Grid>
           </DockPanel>
         </Border>
+      </StackPanel>
         <DockPanel Grid.Row="2" Margin="4,0,4,2">
           <CheckBox DockPanel.Dock="Right" Name="Monitor" Content="监听剪贴板" FontSize="12" VerticalAlignment="Center" Margin="15,0,0,0" ToolTip="仅本次运行有效。复制链接后加入待下载队列。"/>
           <Border Name="MoveHint" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Padding="9,5" CornerRadius="11" BorderThickness="1"
@@ -501,6 +540,28 @@
             <Button Name="Dismiss" DockPanel.Dock="Right" Tag="&#xE8BB;" ToolTip="关闭" Style="{StaticResource Small}"/>
             <TextBlock Name="ModalTitle" Text="下载设置" FontSize="21" FontWeight="Bold" VerticalAlignment="Center"/>
           </DockPanel>
+          <StackPanel Name="UpdateBody" Visibility="Collapsed">
+            <DockPanel Margin="0,0,0,15">
+              <Button Name="CheckRelease" DockPanel.Dock="Right" Content="重新检查" Tag="&#xE72C;" Style="{StaticResource Quiet}" Foreground="#386025"/>
+              <TextBlock Name="VersionLabel" Foreground="#496453" VerticalAlignment="Center"/>
+            </DockPanel>
+            <Border Name="ReleaseNotice" Style="{StaticResource RouteCard}" Padding="15,14">
+              <DockPanel>
+                <TextBlock Style="{StaticResource RouteIcon}" FontSize="24"/>
+                <StackPanel>
+                  <TextBlock Name="ReleaseTitle" FontWeight="Bold" FontSize="17" TextWrapping="Wrap"/>
+                  <TextBlock Name="ReleaseNote" FontSize="13" TextWrapping="Wrap" LineHeight="20" Margin="0,5,0,0"/>
+                  <ProgressBar Name="ReleaseProgress" Visibility="Collapsed" Height="5" Foreground="#19875A" BorderThickness="0" Margin="0,10,0,0"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <TextBlock Text="更新方式" FontWeight="SemiBold" Margin="0,20,0,0"/>
+            <TextBlock Text="软件内更新会下载并校验安装包，确认重启后保留队列、历史与设置。也可前往 GitHub 查看更新说明，选择安装包或便携版。" TextWrapping="Wrap" LineHeight="21" FontSize="13" Foreground="#506558" Margin="0,6,0,16"/>
+            <UniformGrid Columns="2">
+              <Button Name="OpenRelease" Content="前往 GitHub" Background="White" BorderBrush="#CCDCD2" Tag="&#xE8A7;" Height="38" Margin="0,0,5,0"/>
+              <Button Name="InstallRelease" Content="软件内更新" Style="{StaticResource Accent}" Tag="&#xE896;" Margin="5,0,0,0"/>
+            </UniformGrid>
+          </StackPanel>
           <StackPanel Name="OptionsBody" Visibility="Collapsed">
             <Border Background="#EFF4F1" CornerRadius="13" Padding="4" Margin="0,0,0,16">
               <UniformGrid Columns="3">
@@ -657,27 +718,45 @@
               </UniformGrid>
             </Border>
             <DockPanel Name="ProxyInput" Margin="0,10,0,0">
-              <TextBlock Text="代理地址" VerticalAlignment="Center" Margin="0,0,12,0"/>
-              <TextBox Name="ProxyBox" ToolTip="HTTP 代理地址，不含用户名和密码" MaxLength="512"/>
+              <TextBlock Text="端口或地址" VerticalAlignment="Center" Margin="0,0,12,0"/>
+              <TextBox Name="ProxyBox" ToolTip="填入本机的混合端口或 HTTP 端口。也可填写 HTTP 代理地址，不含账号和密码。" MaxLength="512"/>
             </DockPanel>
-            <DockPanel Margin="1,7,0,0">
-              <Button Name="RefreshProxy" DockPanel.Dock="Right" Content="重新检测" Tag="&#xE72C;" Style="{StaticResource Quiet}" Foreground="#386025" Height="28" Margin="6,0,0,0"/>
-              <TextBlock Name="ProxyState" VerticalAlignment="Center" FontSize="13" Foreground="#41654A" TextWrapping="Wrap" LineHeight="20"/>
-            </DockPanel>
+            <Border Name="ProxyNotice" Style="{StaticResource RouteCard}" Margin="0,10,0,0" Padding="14,11,9,11">
+              <DockPanel>
+                <Button Name="RefreshProxy" DockPanel.Dock="Right" Content="重新检测" Tag="&#xE72C;" Style="{StaticResource Quiet}" Foreground="#335442" Background="#CCFFFFFF" Height="30" Margin="6,0,0,0"/>
+                <TextBlock Style="{StaticResource RouteIcon}" FontSize="25"/>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Name="ProxyTitle" FontSize="17" FontWeight="Bold" TextWrapping="Wrap"/>
+                  <TextBlock Name="ProxyState" FontSize="13" TextWrapping="Wrap" LineHeight="20" Margin="0,2,0,0"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
             <StackPanel Name="ProxyTutorial" Margin="0,16,0,0">
               <Border Background="#F1F6EF" CornerRadius="16" Padding="17,14">
                 <StackPanel>
-                  <TextBlock Text="01    启动代理客户端" FontWeight="SemiBold" Foreground="#1E422B"/>
-                  <TextBlock Text="打开你正在使用的代理软件，连接节点并开启「系统代理」。在浏览器中确认目标网页可以播放。" TextWrapping="Wrap" Foreground="#495F50" FontSize="13" LineHeight="21" Margin="0,5,0,13"/>
-                  <TextBlock Text="02    选择「跟随系统」" FontWeight="SemiBold" Foreground="#1E422B"/>
-                  <TextBlock Text="点击「重新检测」。若仍为直连，可在 Windows 设置 → 网络和 Internet → 代理 中核对地址和端口。" TextWrapping="Wrap" Foreground="#495F50" FontSize="13" LineHeight="21" Margin="0,5,0,13"/>
-                  <TextBlock Text="03    必要时手动填写" FontWeight="SemiBold" Foreground="#1E422B"/>
-                  <TextBlock Text="切到「手动设置」，填入客户端提供的 HTTP 地址和端口。只提供端口时，输入 localhost 加英文冒号和实际端口号。" TextWrapping="Wrap" Foreground="#495F50" FontSize="13" LineHeight="21" Margin="0,5,0,0"/>
+                  <TextBlock Text="01    先试「跟随系统」，无需填写端口" FontWeight="SemiBold" Foreground="#1E422B"/>
+                  <TextBlock Text="打开代理软件，选好节点并开启「系统代理」（System Proxy）。&#xA;在上方选「跟随系统」→「重新检测」。绿色对勾表示无需再设置。" TextWrapping="Wrap" Foreground="#495F50" FontSize="13" LineHeight="21" Margin="0,5,0,13"/>
+                  <TextBlock Text="02    未识别时，在代理软件里查端口号" FontWeight="SemiBold" Foreground="#1E422B"/>
+                  <Border Background="#FFFFFF" CornerRadius="10" Padding="12,9" Margin="0,8,0,6">
+                    <Grid TextBlock.FontSize="13" TextBlock.Foreground="#3C5546">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="139"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                      <TextBlock Text="Clash Verge / Rev" FontWeight="SemiBold"/>
+                      <TextBlock Grid.Column="1" Text="设置 → Clash 设置 → 端口设置 → 混合代理端口" TextWrapping="Wrap"/>
+                      <TextBlock Grid.Row="1" Text="Clash for Windows" FontWeight="SemiBold" Margin="0,8"/>
+                      <TextBlock Grid.Row="1" Grid.Column="1" Text="常规（General）→ 端口（Port）" TextWrapping="Wrap" Margin="0,8"/>
+                      <TextBlock Grid.Row="2" Text="v2rayN" FontWeight="SemiBold"/>
+                      <TextBlock Grid.Row="2" Grid.Column="1" Text="设置 → 参数设置 → 基础设置 → 本地混合监听端口" TextWrapping="Wrap"/>
+                    </Grid>
+                  </Border>
+                  <TextBlock Text="若显示「当前运行端口」，以它为准。旧版可找 Mixed Port 或 HTTP 端口。请避开 SOCKS 专用端口、外部控制端口和节点的远程端口。" TextWrapping="Wrap" Foreground="#495F50" FontSize="13" LineHeight="21" Margin="0,0,0,13"/>
+                  <TextBlock Text="03    回到这里选「手动设置」" FontWeight="SemiBold" Foreground="#1E422B"/>
+                  <TextBlock Text="如果代理软件在这台电脑上，直接填入你查到的数字并保存。&#xA;例如，端口显示 7890，就只填 7890。下载期间请保持代理软件运行。" TextWrapping="Wrap" Foreground="#495F50" FontSize="13" LineHeight="21" Margin="0,5,0,0"/>
                 </StackPanel>
               </Border>
-              <TextBlock Text="保存后点击「重试失败」。正在下载的任务需暂停再继续，才会切换连接。本软件不提供代理服务，也不会修改系统设置。" TextWrapping="Wrap" Foreground="#57695F" FontSize="13" Margin="1,12,0,0" LineHeight="21"/>
-              <Button Name="SaveProxy" Style="{StaticResource Accent}" Content="保存代理设置" HorizontalAlignment="Right" Margin="0,17,0,0"/>
+              <TextBlock Text="更改设置后可点「重试失败」或开始新任务，观察下载进度是否持续增加。&#xA;下载中的任务请暂停再继续。大嘴不提供代理服务，也不会修改系统设置。" TextWrapping="Wrap" Foreground="#57695F" FontSize="13" Margin="1,12,0,0" LineHeight="21"/>
             </StackPanel>
+            <Button Name="SaveProxy" Style="{StaticResource Accent}" Content="保存代理设置" HorizontalAlignment="Right" Margin="0,17,0,0"/>
             <StackPanel Name="DownloadPanel">
             <Border Background="#F2F6F3" CornerRadius="14" Padding="14,11" Margin="0,13,0,0">
               <StackPanel>
