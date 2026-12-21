@@ -58,16 +58,20 @@
               </Storyboard></BeginStoryboard></Trigger.ExitActions>
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="plate" Property="BorderBrush" Value="#74A892"/></Trigger>
-            <Trigger Property="IsPressed" Value="True">
-              <Trigger.EnterActions><BeginStoryboard><Storyboard>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsPressed" Value="True"/>
+                <Condition SourceName="pause" Property="Visibility" Value="Collapsed"/>
+              </MultiTrigger.Conditions>
+              <MultiTrigger.EnterActions><BeginStoryboard><Storyboard>
                 <DoubleAnimation Storyboard.TargetName="pop" Storyboard.TargetProperty="ScaleX" To=".95" Duration="0:0:0.07"/>
                 <DoubleAnimation Storyboard.TargetName="pop" Storyboard.TargetProperty="ScaleY" To=".95" Duration="0:0:0.07"/>
-              </Storyboard></BeginStoryboard></Trigger.EnterActions>
-              <Trigger.ExitActions><BeginStoryboard><Storyboard>
+              </Storyboard></BeginStoryboard></MultiTrigger.EnterActions>
+              <MultiTrigger.ExitActions><BeginStoryboard><Storyboard>
                 <DoubleAnimation Storyboard.TargetName="pop" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
                 <DoubleAnimation Storyboard.TargetName="pop" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-              </Storyboard></BeginStoryboard></Trigger.ExitActions>
-            </Trigger>
+              </Storyboard></BeginStoryboard></MultiTrigger.ExitActions>
+            </MultiTrigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

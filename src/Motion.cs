@@ -39,14 +39,14 @@ namespace Qingzhou {
     }
 
     // Local coordinates: positive x along the inclined pedal, positive y towards the floor.
-    // Shoe and lever share a hinge until the frame at which the shear pin breaks.
+    // The shoe pivots at the floor while the suspended pedal pivots at its top mount.
     public sealed class Brake : FrameworkElement {
         public static readonly DependencyProperty TouchProperty=DependencyProperty.Register("Touch",typeof(bool),typeof(Brake),
             new PropertyMetadata(false,(o,e)=>((Brake)o).Approach((bool)e.NewValue)));
         public static readonly DependencyProperty ContactProperty=DependencyProperty.Register("Contact",typeof(double),typeof(Brake),
             new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
         public static readonly DependencyProperty PhaseProperty=DependencyProperty.Register("Phase",typeof(double),typeof(Brake),
-            new FrameworkPropertyMetadata(-1d,FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(-1d,FrameworkPropertyMetadataOptions.AffectsRender,(o,e)=>((Brake)o).flight?.InvalidateVisual()));
         public static readonly DependencyProperty PlayingProperty=DependencyProperty.Register("Playing",typeof(bool),typeof(Brake));
         public bool Touch {get=>(bool)GetValue(TouchProperty);set=>SetValue(TouchProperty,value);}
         public double Contact {get=>(double)GetValue(ContactProperty);set=>SetValue(ContactProperty,value);}
@@ -55,27 +55,99 @@ namespace Qingzhou {
         double approach;
         Path nextIcon;
         const int DurationMs=1600;
-        const double Snap=.20, FadeStart=.825, Reveal=.86;
-        static readonly Brush ink=Motion.Paint("#102827"),shine=Motion.Paint("#C4FF75"),
-            snow=Motion.Paint("#FAFFF8"),frost=Motion.Paint("#C8D9D2"),rubber=Motion.Paint("#32564E"),
-            shade=Motion.Paint("#162924");
-        static readonly Brush heel=Motion.Paint("#0B2022"),soleBand=Motion.Paint("#DBFF60"),
-            padDark=Motion.Paint("#174F4D"),padBright=Motion.Paint("#58C3AD");
-        static readonly Geometry leg=Motion.Shape("M-3,-23 L11,-44 L28,-36 L14,-19 Z");
-        static readonly Geometry cuff=Motion.Shape("M11,-52 L33,-39 L26,-28 L4,-40Z");
-        static readonly Geometry shoe=Motion.Shape("M-9,-12 L-9,-25 Q-9,-31 -4,-30 Q3,-23 10,-29 L13,-31 Q15,-31 17,-27 L30,-24 Q35,-22 45,-24 Q60,-25 60,-13 L57,-8 H-7 Q-10,-8 -9,-12Z");
-        static readonly Geometry sole=Motion.Shape("M-9,-14 L3,-15 Q15,-14 21,-15 Q31,-17 42,-15 Q51,-15 59,-17 L59,-11 Q58,-7 49,-7 L19,-7 Q12,-9 5,-7 H-8Z");
-        static readonly Geometry collar=Motion.Shape("M15,-26 L11,-21 M22,-23 L18,-18");
-        // Fixed upper bracket. The neck and arm meet along the same fracture line.
-        static readonly Geometry mount=Motion.Shape("M62,5 H96 V12 H90 L88,17 Q81,26 73,17 L71,12 H62 Z");
-        static readonly Geometry stub=Motion.Shape("M75,14 H86 V23 L82,20 L80,25 L78,21 L75,23 Z");
-        static readonly Geometry arm=Motion.Shape("M75,23 L78,21 L80,25 L82,20 L86,23 L86,40 Q86,50 77,58 L61,73 L55,66 L69,51 Q75,46 75,37 Z");
-        static readonly Geometry split=Motion.Shape("M75,23 L78,21 L80,25 L82,20 L86,23");
-        static readonly Pen splitLight=Motion.Line(soleBand,3.5),splitDark=Motion.Line(ink,3.5);
-        static readonly Geometry plate=Motion.Shape("M-24,-4 Q-24,-8 -19,-8 H19 Q24,-8 24,-4 V5 Q24,9 19,9 H-19 Q-24,9 -24,5Z");
-        static readonly Geometry tread=Motion.Shape("M-13,-3 L-16,4 M-3,-3 L-6,4 M7,-3 L4,4 M17,-3 L14,4");
-        static readonly Pen treadPen=Motion.Line(padBright,3.4),seam=Motion.Line(snow,3.5),footEdge=Motion.Line(heel,2.5),laces=Motion.Line(rubber,3.1);
-        static readonly Point pivot=new Point(80.5,14);
+        const double Snap=.14, Release=Snap+.018, FadeStart=.825, Reveal=.86;
+        // Instrument-cluster pictogram. The sole and tread are cutouts, so they stay
+        // legible on the normal, hover and selected button backgrounds.
+        static readonly Brush day=Motion.Paint("#17574A"),night=Motion.Paint("#D5FDE8"),
+            green=Motion.Paint("#008455"),lit=Motion.Paint("#ACFF70"),
+            amber=Motion.Paint("#BD5700"),warning=Motion.Paint("#FFBC42");
+        static readonly Geometry arcs=Motion.Shape("M13,22 A50,50 0 0 0 13,78 M87,22 A50,50 0 0 1 87,78");
+        static readonly Point pivot=new Point(80,11),mass=new Point(69,55),face=new Point(54,57);
+        const double PadAngle=-44;
+        static readonly Point contactEdge=face+new RotateTransform(PadAngle).Value.Transform(new Vector(18,0));
+        static readonly Point heel=new Point(27,83);
+        static readonly Point floorLeft=new Point(11,84),floorRight=new Point(38,84);
+        static readonly Geometry leg=Motion.Shape("M-9,-31 H9 V-2 H-9Z");
+        static readonly Geometry shoe=Motion.Shape("M0,0 V-22 Q0,-26 4,-25 Q16,-21 21,-27 Q24,-29 28,-26 L37,-19 Q43,-16 49,-17 Q62,-19 66,-11 L66,-7 Q66,0 60,0 H0Z M7,-10 Q23,-12 39,-10 L58,-11 V-7 Q45,-5 35,-6 Q20,-8 7,-6Z");
+        static readonly Geometry mount=Motion.Shape("M62,0 H91 V10 H88 L85,17 H75 L72,12 H63Z");
+        const string cut="M74,26 L78,22 L82,28 L86,22 L89,25 ";
+        static readonly Geometry stub=Motion.Shape(cut+"L86,10 H74Z");
+        static readonly Geometry arm=Motion.Shape(cut+"Q95,51 72,67 L63,61 Q80,47 74,26Z");
+        static readonly Geometry split=Motion.Shape(cut);
+        static readonly Geometry impact=Motion.Shape("M64,18 L57,10 M61,28 L51,29 M92,27 L98,19");
+        static readonly Geometry pad=Motion.Shape("F0 M-17,0 H17 Q23,0 23,6 V15 Q23,21 17,21 H-17 Q-23,21 -23,15 V6 Q-23,0 -17,0Z M-15,5 H-10 V16 H-15Z M-3,5 H2 V16 H-3Z M9,5 H14 V16 H9Z");
+        static readonly Pen dayArc=Motion.Line(day,5.1),nightArc=Motion.Line(night,5.1),
+            greenArc=Motion.Line(green,5.1),litArc=Motion.Line(lit,5.1),
+            amberArc=Motion.Line(amber,5.1),warningArc=Motion.Line(warning,5.1);
+        static readonly Pen halo=Motion.Line(Motion.Paint("#EBFFFFFF"),5);
+        static readonly Pen breakLine=Motion.Line(Motion.Paint("#FFF5D6"),4),
+            darkBreak=Motion.Line(Motion.Paint("#143D34"),4);
+        static void DrawLever(DrawingContext c,Brush color,bool detached){
+            if(detached)c.DrawGeometry(null,halo,arm);
+            c.DrawGeometry(color,null,arm);
+            c.PushTransform(new TranslateTransform(face.X,face.Y));
+            c.PushTransform(new RotateTransform(PadAngle));
+            if(detached)c.DrawGeometry(null,halo,pad);
+            c.DrawGeometry(color,null,pad);
+            c.Pop();c.Pop();
+        }
+        // Only the broken part leaves the icon. Its origin is captured once, so scrolling
+        // or reordering the task list cannot steer it while it is in flight.
+        sealed class Flight : FrameworkElement {
+            readonly Brake source;
+            readonly Point start;
+            readonly double unit;
+            internal Flight(Brake source, Grid root){
+                this.source=source;
+                IsHitTestVisible=false;
+                SnapsToDevicePixels=false;
+                double size=Math.Min(source.ActualWidth,source.ActualHeight);
+                unit=size/100;
+                var p=new RotateTransform(-14,pivot.X,pivot.Y).Transform(mass);
+                start=source.TranslatePoint(new Point((source.ActualWidth-size)/2+unit*(14+.74*p.X),
+                    (source.ActualHeight-size)/2+unit*(10+.81*p.Y)),root);
+                Grid.SetRowSpan(this,Math.Max(1,root.RowDefinitions.Count));
+                Panel.SetZIndex(this,int.MaxValue);
+                root.Children.Add(this);
+            }
+            protected override void OnRender(DrawingContext c){
+                double s=(source.Phase-Release)*DurationMs/1000;
+                if(s<0 || s>=1.34 || ActualWidth<40 || ActualHeight<40)return;
+                // Time-based integration with short steps keeps wall contacts stable at low frame rates.
+                double x=start.X,y=start.Y,vx=256,vy=78,spin=-415,angle=-14;
+                double radius=unit*36;
+                double gravity=Math.Max(1950,ActualHeight*2.65);
+                for(double time=0;time<s;){
+                    double dt=Math.Min(1.0/120,s-time);
+                    time+=dt;
+                    x+=vx*dt;
+                    y+=(vy+.5*gravity*dt)*dt;
+                    vy+=gravity*dt;
+                    angle+=spin*dt;
+                    if(x>ActualWidth-radius || x<radius){
+                        x=Math.Max(radius,Math.Min(ActualWidth-radius,x));
+                        vx*=-.56;
+                        spin*=-.65;
+                    }
+                    if(y>=ActualHeight-radius && vy>0){
+                        y=ActualHeight-radius;
+                        vy=vy>90?-.34*vy:0;
+                        vx*=.72;
+                        spin*=.58;
+                    }
+                }
+                double scale=unit*(1+.32*Motion.Ease(s/.115));
+                c.PushOpacity(1-Motion.Ease((s-1.05)/.29));
+                c.PushTransform(new TranslateTransform(x,y));
+                c.PushTransform(new ScaleTransform(.74*scale,.81*scale));
+                c.PushTransform(new RotateTransform(angle));
+                c.PushTransform(new TranslateTransform(-mass.X,-mass.Y));
+                DrawLever(c,amber,true);
+                c.Pop();c.Pop();c.Pop();c.Pop();c.Pop();
+            }
+        }
+        Flight flight;
+
         public Brake(){
             IsHitTestVisible=false;SnapsToDevicePixels=false;
             DataContextChanged+=(s,e)=>Stop();
@@ -83,15 +155,19 @@ namespace Qingzhou {
         }
         internal void Stop(){
             if(!Playing)return;
+            if(flight?.Parent is Grid root)root.Children.Remove(flight);
+            flight=null;
             Playing=false;
             BeginAnimation(PhaseProperty,null);
             nextIcon?.BeginAnimation(OpacityProperty,null);
             nextIcon=null;
         }
-        // Keep the effect inside the button even when the task immediately switches to Resume.
+        // The button and the window share a single clock, including cancellation.
         internal void Press(Path play){
             Stop();
             if(!Motion.Enabled || !IsVisible)return;
+            if(Window.GetWindow(this)?.Content is Grid root && root.IsAncestorOf(this))
+                flight=new Flight(this,root);
             approach=Contact;
             nextIcon=play;
             Playing=true;
@@ -108,7 +184,7 @@ namespace Qingzhou {
         void Approach(bool touch){
             double from=Contact;
             Contact=touch?1:0;
-            BeginAnimation(ContactProperty,Motion.Enabled?Motion.Tween(from,touch?1:0,touch?160:205):null);
+            BeginAnimation(ContactProperty,Motion.Enabled?Motion.Tween(from,touch?1:0,touch?185:220):null);
         }
         protected override void OnRender(DrawingContext c) {
             double size=Math.Min(ActualWidth,ActualHeight);
@@ -130,57 +206,62 @@ namespace Qingzhou {
             c.Pop();c.Pop();
         }
         internal static void Draw(DrawingContext c,double touch,double t,bool dark) {
-            bool hit=t>=0,broken=t>=Snap;
-            double press=Motion.Ease((t-.035)/.135);
-            double travel=hit?touch+(1-touch)*Motion.Ease(t/.06):touch;
-            double crack=Motion.Ease((t-.145)/.055)*(1-Motion.Ease((t-Snap)/.12));
-            // The joint opens quickly. The detached lever tips, settles, then remains visible.
-            double drop=Motion.Clamp((t-Snap)/.235);
-            double fall=.55*Motion.Ease((t-Snap)/.09)+.45*drop*drop;
-            double bounce=Motion.Clamp((t-Snap-.235)/.115);
-            double lift=4*bounce*(1-bounce);
-            double angle=-17*press;
-            var baseInk=dark?frost:ink;
-            var pad=dark?padBright:padDark;
-            c.DrawGeometry(baseInk,null,mount);
-            var hinge=new RotateTransform(angle,pivot.X,pivot.Y);
+            double Ease(double start,double length)=>Motion.Ease((t-start)/length);
+            double contact=t<0?touch:touch+(1-touch)*Ease(0,.044);
+            double stroke=Motion.Clamp((t-.034)/(Snap-.034));
+            double load=stroke*stroke;
+            var hinge=new RotateTransform(-14*load,pivot.X,pivot.Y);
+            bool fault=t>=Snap,engaged=contact>.5;
+            var lamp=fault?(dark?warningArc:amberArc):
+                engaged?(dark?litArc:greenArc):(dark?nightArc:dayArc);
+            var metal=lamp.Brush;
+            c.DrawGeometry(null,lamp,arcs);
+            c.PushTransform(new TranslateTransform(14,10));
+            c.PushTransform(new ScaleTransform(.74,.81));
+            c.DrawGeometry(metal,null,mount);
             c.PushTransform(hinge);
-            c.DrawGeometry(baseInk,null,stub);
-            if(!broken)c.DrawRectangle(baseInk,null,new Rect(75,19,11,8));
+            c.DrawGeometry(metal,null,stub);
+            if(t<Release)c.DrawRectangle(metal,null,new Rect(76,21,11,8));
             c.Pop();
-            c.DrawEllipse(dark?shade:snow,null,pivot,3.4,3.4);
-            // Rotate about the pad to keep both faces of the break inside the icon.
-            var center=hinge.Transform(new Point(55,64));
-            c.PushTransform(new TranslateTransform(-11*fall,10*fall-2*lift));
-            c.PushTransform(new RotateTransform(27*fall-3*lift,center.X,center.Y));
-            c.PushTransform(hinge);
-            c.DrawGeometry(baseInk,null,arm);
-            if(crack>0){
-                c.PushOpacity(crack);
-                c.DrawGeometry(null,dark?splitDark:splitLight,split);
+
+            if(t<Release){
+                c.PushTransform(hinge);
+                DrawLever(c,metal,false);
+                if(t>Snap-.032){
+                    c.PushClip(new RectangleGeometry(new Rect(71,18,21*Ease(Snap-.032,.032),14)));
+                    c.DrawGeometry(null,dark?darkBreak:breakLine,split);
+                    c.Pop();
+                }
                 c.Pop();
             }
-            c.PushTransform(new TranslateTransform(55,64));
-            c.PushTransform(new RotateTransform(-42));
-            c.DrawGeometry(pad,null,plate);
-            c.DrawGeometry(null,dark?laces:treadPen,tread);
-            c.Pop();c.Pop();c.Pop();c.Pop();c.Pop();
-
-            // Align the front of the outsole with the pad. The calf approaches from above-left.
-            double recoil=Motion.Ease((t-Snap-.018)/.15)-.17*Motion.Ease((t-Snap-.168)/.165);
-            double offset=(1-travel)*10+recoil*15;
-            c.PushTransform(new TranslateTransform(-offset,-offset));
-            c.PushTransform(hinge);
-            c.PushTransform(new TranslateTransform(55,64));
-            c.PushTransform(new RotateTransform(-42+recoil*16));
-            c.PushTransform(new TranslateTransform(-27,-.6));
-            c.PushTransform(new ScaleTransform(.89,.89));
-            c.DrawGeometry(dark?frost:rubber,null,leg);
-            c.DrawGeometry(dark?shine:ink,null,cuff);
-            c.DrawGeometry(dark?snow:ink,footEdge,shoe);
-            c.DrawGeometry(soleBand,footEdge,sole);
-            c.DrawGeometry(null,dark?laces:seam,collar);
-            c.Pop();c.Pop();c.Pop();c.Pop();c.Pop();c.Pop();
+            if(t>=Snap && t<Snap+.112){
+                double burst=Ease(Snap,.112);
+                c.PushOpacity(1-Ease(Snap+.035,.077));
+                c.PushTransform(new ScaleTransform(.7+.3*burst,.7+.3*burst,82,26));
+                c.DrawGeometry(null,lamp,impact);
+                c.Pop();c.Pop();
+            }
+            // The heel is the local origin of the shoe. Only the toe moves through the stroke.
+            c.DrawLine(lamp,floorLeft,floorRight);
+            var support=hinge.Transform(contactEdge)-heel;
+            double loaded=Math.Atan2(support.Y,support.X)*180/Math.PI;
+            const double rest=-61;
+            double pitch=rest+(loaded-rest)*contact;
+            // When the lever breaks the foot follows through briefly before lifting off.
+            double follow=Ease(Release,.075);
+            double back=Ease(Release+.075,.255);
+            pitch+=12*follow;
+            pitch+=(rest-pitch)*back;
+            var ankle=heel+new RotateTransform(pitch).Value.Transform(new Vector(14,-16));
+            c.PushTransform(new TranslateTransform(ankle.X,ankle.Y));
+            c.PushTransform(new RotateTransform(-8+7*load*(1-back)));
+            c.DrawGeometry(metal,null,leg);
+            c.Pop();c.Pop();
+            c.PushTransform(new TranslateTransform(heel.X,heel.Y));
+            c.PushTransform(new RotateTransform(pitch));
+            c.DrawGeometry(metal,null,shoe);
+            c.Pop();c.Pop();
+            c.Pop();c.Pop();
         }
     }
 

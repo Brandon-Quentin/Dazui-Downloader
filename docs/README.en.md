@@ -1,7 +1,7 @@
 <div align="center">
   <img src="images/cover.png" width="100%" alt="Dazui Downloader, a Windows desktop app for yt-dlp, with a live batch download queue">
   <p><a href="../README.md">简体中文</a> · <strong>English</strong> · <a href="#supported-sites">Supported sites</a> · <a href="#upgrades-and-migration">Upgrades</a> · <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases">Releases</a></p>
-  <sub>v1.8.0 · Windows 10 / 11 x64 · .NET Framework 4.8 · <a href="../LICENSE">MIT</a></sub>
+  <sub>v1.8.1 · Windows 10 / 11 x64 · .NET Framework 4.8 · <a href="../LICENSE">MIT</a></sub>
 </div>
 
 # Dazui Downloader
@@ -11,7 +11,7 @@
 <p align="center">
   <img src="images/progress.gif" width="100%" alt="A Maextro V800 moves with the download. Clicking Pause breaks the brake pedal at its upper mount and stops the car.">
   <br>
-  <sub>v1.8.0 · Download progress and pause animation (simulated task)</sub>
+  <sub>v1.8.1 · The car tracks progress. On pause, the heel stays planted as the pedal snaps and falls across the window (simulation).</sub>
 </p>
 
 ## Download

@@ -3,7 +3,7 @@
   <p>
     <strong>简体中文</strong>　·　<a href="docs/README.en.md">English</a>　·　<a href="#sites">支持的网站</a>　·　<a href="#install">升级与迁移</a>　·　<a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases">版本记录</a>
   </p>
-  <sub>v1.8.0　·　Windows 10 / 11 x64　·　.NET Framework 4.8　·　<a href="LICENSE">MIT</a></sub>
+  <sub>v1.8.1　·　Windows 10 / 11 x64　·　.NET Framework 4.8　·　<a href="LICENSE">MIT</a></sub>
 </div>
 
 **大嘴下载器** 是基于 yt-dlp 的 Windows 在线视频下载器，支持批量任务、画质与音轨选择、断点续传、历史去重及按日期归档。
@@ -11,7 +11,7 @@
 <p align="center">
   <img src="docs/images/progress.gif" width="100%" alt="尊界 V800 随下载进度前进，点击暂停后刹车踏板从上端断开，小车停下">
   <br>
-  <sub>v1.8.0 · 下载进度与暂停动效（模拟任务）</sub>
+  <sub>v1.8.1 · 小车随进度前行，暂停时脚跟贴地，前掌踩断踏板，踏板飞出按钮后落下（模拟任务）</sub>
 </p>
 
 ## 下载
