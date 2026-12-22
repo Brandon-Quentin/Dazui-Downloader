@@ -28,7 +28,7 @@ namespace Qingzhou {
             value=Done?100:item.LastPercent;
         }
         public string Url => Data.Url;
-        public string Name => string.IsNullOrEmpty(Data.Title) ? Uri.UnescapeDataString(Url.Replace("https://","").Replace("http://","")) : Data.Title;
+        public string Name => string.IsNullOrEmpty(Data.Title) ? copyTitle ?? Uri.UnescapeDataString(Url.Replace("https://","").Replace("http://","")) : Data.Title;
         public long CompletedUtc => Data.CompletedUtc;
         public string Sub => Done && CompletedUtc>0 && CompletedUtc<=DateTime.MaxValue.Ticks ?
             new Uri(Url).Host+"   ·   "+new DateTime(CompletedUtc,DateTimeKind.Utc).ToLocalTime().ToString("MM月dd日 HH:mm")+" "+State : State=="失败" ? Program.Reason(Data.Error) :
@@ -75,7 +75,7 @@ namespace Qingzhou {
         public string Tip => Done?"打开所在文件夹":State=="排队中"?"暂停排队":ActionText+"此任务";
         public event PropertyChangedEventHandler PropertyChanged;
         public void Progress(double percent,string speed="",string title=null) {
-            if(!string.IsNullOrWhiteSpace(title)) Data.Title=title;
+            if(!string.IsNullOrWhiteSpace(title)) SetTitle(title);
             value=double.IsNaN(percent)?-1:Math.Max(-1,Math.Min(percent,100)); Speed=speed;
             if(value>=0 && value<100) Data.LastPercent=value;
             if(speed=="下载中" && Meter!=null && Meter.Rate>0)Speed=Meter.Describe(value);
@@ -112,6 +112,9 @@ namespace Qingzhou {
         readonly DispatcherTimer meter=new DispatcherTimer {Interval=TimeSpan.FromSeconds(1)};
         [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
+        [DllImport("user32.dll")] static extern bool AddClipboardFormatListener(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
+        IntPtr clipboardWindow;
         uint lastClipboard;
         T Get<T>(string name) where T:FrameworkElement => (T)win.FindName(name);
         Button Btn(string name) => Get<Button>(name);
@@ -206,6 +209,9 @@ namespace Qingzhou {
                 catch(Exception ex){Tell("历史检查未完成，"+ex.Message,true);}
             };
             win.SourceInitialized+=(s,e)=>{
+                var handle=new WindowInteropHelper(win).Handle;
+                HwndSource.FromHwnd(handle).AddHook(ClipboardMessage);
+                ListenForCopies(config.CopyPoster);
                 int round=2;
                 DwmSetWindowAttribute(new WindowInteropHelper(win).Handle,33,ref round,sizeof(int));
             };
@@ -244,7 +250,12 @@ namespace Qingzhou {
             Click("Exit",win.Close);
             win.Closing+=OnClosing;
             previewSave.Tick+=(s,e)=>SaveQueue();
-            win.Closed+=(s,e)=>{lifetime.Cancel();if(previewSave.IsEnabled)SaveQueue();clipboard.Stop();refresh.Stop();meter.Stop();};
+            win.Closed+=(s,e)=>{
+                ListenForCopies(false);clipboard.Stop();refresh.Stop();meter.Stop();
+                lifetime.Cancel();ClearCopiedPoster();
+                foreach(var row in rows)row.ReleaseCopy();
+                if(previewSave.IsEnabled)SaveQueue();
+            };
             Click("Paste",()=>Paste(false));
             Click("EmptyPaste",()=>Paste(false,"EmptyPaste"));
             Click("EmptyImport",Import);
@@ -291,17 +302,7 @@ namespace Qingzhou {
                 lastClipboard=GetClipboardSequenceNumber(); clipboard.Start(); Tell("正在监听新复制的链接，加入后请点击开始下载");
             };
             Check("Monitor").Unchecked+=(s,e)=>{ConfigureClipboard();Tell(config.CopyPoster?"自动入队已关闭，复制预取仍开启":"剪贴板监听已关闭");};
-            clipboard.Tick+=(s,e)=>{
-                if(copiedPoster!=null && DateTime.UtcNow>=copiedUntil)ClearCopiedPoster();
-                uint n=GetClipboardSequenceNumber();
-                if(n==lastClipboard || n==0 || Modal)return;
-                if(Check("Monitor").IsChecked==true){
-                    if(!Paste(true))return;
-                }else if(config.CopyPoster){
-                    try{PreviewCopy(Clipboard.GetText());}catch(Exception){return;}
-                }
-                lastClipboard=n;
-            };
+            clipboard.Tick+=(s,e)=>ReadClipboardChange();
             Click("OpenDir",()=>OpenFolder(config.Destination()));
             Click("Start",StartAll);
             Click("PauseAll",PauseAll);
@@ -755,34 +756,69 @@ namespace Qingzhou {
         Row copiedPoster;
         DateTime copiedUntil;
         void ClearCopiedPoster(){
-            copiedPoster?.StopPreview();
+            copiedPoster?.ReleaseCopy();
             copiedPoster=null;
         }
+        void ListenForCopies(bool enable){
+            if(!enable && clipboardWindow!=IntPtr.Zero){
+                RemoveClipboardFormatListener(clipboardWindow);
+                clipboardWindow=IntPtr.Zero;
+            }else if(enable && clipboardWindow==IntPtr.Zero){
+                var handle=new WindowInteropHelper(win).Handle;
+                if(handle!=IntPtr.Zero && AddClipboardFormatListener(handle))clipboardWindow=handle;
+            }
+        }
+        IntPtr ClipboardMessage(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled){
+            const int WM_CLIPBOARDUPDATE=0x031D;
+            // Leave the window procedure first. The timer retries locked or delayed clipboard data.
+            if(message==WM_CLIPBOARDUPDATE && hwnd==clipboardWindow)
+                win.Dispatcher.BeginInvoke(new Action(ReadClipboardChange),DispatcherPriority.Normal);
+            return IntPtr.Zero;
+        }
+        void ReadClipboardChange(){
+            if(!clipboard.IsEnabled || lifetime.IsCancellationRequested)return;
+            if(copiedPoster!=null && DateTime.UtcNow>=copiedUntil)ClearCopiedPoster();
+            uint n=GetClipboardSequenceNumber();
+            if(n==lastClipboard || n==0 || Modal)return;
+            if(Check("Monitor").IsChecked==true){
+                if(!Paste(true))return;
+            }else if(config.CopyPoster){
+                try{PreviewCopy(Clipboard.GetText());}catch(Exception){return;}
+            }
+            lastClipboard=n;
+        }
         void ConfigureClipboard(){
+            ListenForCopies(config.CopyPoster);
             ClearCopiedPoster();
             lastClipboard=GetClipboardSequenceNumber();
             clipboard.Interval=TimeSpan.FromMilliseconds(config.CopyPoster?150:400);
             clipboard.IsEnabled=config.CopyPoster || Check("Monitor").IsChecked==true;
         }
         void PreviewCopy(string value){
+            var canonical=CopyLink(value);
+            if(canonical!=null && copiedPoster!=null && copiedUntil>DateTime.UtcNow &&
+               History.Key(copiedPoster.Url)==History.Key(canonical) && copiedPoster.HasCopyPreview)return;
             ClearCopiedPoster();
-            if(!config.CopyPoster || string.IsNullOrWhiteSpace(value) || value.Length>4096)return;
-            string link=value.Trim();
-            if(link.Any(char.IsWhiteSpace) || !Covers.Valid(link,out var uri) ||
-               !Regex.IsMatch(uri.IdnHost,@"^(?:(?:www|m|[a-z]{2})\.)?pornhub\.com$",RegexOptions.IgnoreCase) ||
-               uri.AbsolutePath!="/view_video.php" || SitePacing.Waiting(link,true))return;
-            string key=History.Key(link);
-            if(!Regex.IsMatch(key,@"^pornhub:[A-Za-z0-9_-]{6,32}$") || rows.Any(r=>History.Key(r.Url)==key))return;
-            var canonical=uri.GetLeftPart(UriPartial.Path)+"?viewkey="+key.Substring(8);
+            if(canonical==null)return;
             copiedUntil=DateTime.UtcNow.AddSeconds(90);
             copiedPoster=new Row(new Job{Url=canonical,State="待下载"});
             copiedPoster.StartCopy(config,lifetime.Token);
+        }
+        string CopyLink(string value){
+            if(!config.CopyPoster || string.IsNullOrWhiteSpace(value) || value.Length>4096)return null;
+            string link=value.Trim();
+            if(link.Any(char.IsWhiteSpace) || !Covers.Valid(link,out var uri) ||
+               !Regex.IsMatch(uri.IdnHost,@"^(?:(?:www|m|[a-z]{2})\.)?pornhub\.com$",RegexOptions.IgnoreCase) ||
+               uri.AbsolutePath!="/view_video.php" || SitePacing.Waiting(link,true))return null;
+            string key=History.Key(link);
+            if(!Regex.IsMatch(key,@"^pornhub:[A-Za-z0-9_-]{6,32}$") || rows.Any(r=>History.Key(r.Url)==key))return null;
+            return uri.GetLeftPart(UriPartial.Path)+"?viewkey="+key.Substring(8);
         }
         Row NewWaitingRow(string link,string key,string day,bool silent){
             Row row=null;
             if(copiedPoster!=null && config.CopyPoster && copiedUntil>DateTime.UtcNow && History.Key(copiedPoster.Url)==key){
                 row=copiedPoster;copiedPoster=null;
-                row.AcceptCopy(config,PreviewUpdated);
+                row.AcceptCopy(()=>{if(query.Length>0)Update();});
             }
             if(row==null)row=new Row(new Job{Url=link,State="待下载"});
             row.Data.Url=link;row.Data.AddedDay=day;row.Data.RetryUnverified=history.WasDeleted(link);
@@ -792,7 +828,7 @@ namespace Qingzhou {
         bool Paste(bool auto,string origin="Paste") {
             try {
                 string value=Clipboard.GetText();
-                if(auto && config.CopyPoster)PreviewCopy(value);
+                if(config.CopyPoster)PreviewCopy(value);
                 if(!auto || Regex.IsMatch(value,@"^\s*https?://",RegexOptions.IgnoreCase)) Add(value,auto,origin:origin);
                 return true;
             } catch(Exception) {
@@ -1041,7 +1077,7 @@ namespace Qingzhou {
                     (url,bytes)=>win.Dispatcher.BeginInvoke(new Action(()=>{
                         if(!token.IsCancellationRequested && rows.Contains(r))r.RequestCover(url,jobConfig,bytes);
                     }))));
-                if(result.Title!=null)r.Data.Title=result.Title;
+                if(result.Title!=null)r.SetTitle(result.Title);
                 if(result.Error==null && !result.Skipped)
                     result.FileName=Engine.Publish(result.FileName,r.Data.WorkTag);
                 if(!string.IsNullOrEmpty(result.FileName))r.Data.FileName=Files.Portable(result.FileName);
@@ -1057,6 +1093,7 @@ namespace Qingzhou {
                 }
                 else if(result.Skipped){r.Set("已跳过");skipped++;}
                 else {
+                    r.CommitCopy(jobConfig);
                     history.Remember(r.Data,true,result.Digest,result.ArchiveId);r.Data.RetryUnverified=false;
                     r.Set("已完成");done++;
                     try{history.CommitIds();}catch(Exception ex){Warn("下载历史已保存，去重记录将在下次启动时重试。\n"+ex.Message);}

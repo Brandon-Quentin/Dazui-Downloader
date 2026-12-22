@@ -57,24 +57,41 @@ namespace Qingzhou {
         CancellationToken lifetime;
         CancellationTokenSource lookup;
         internal void PreparePreview(Config route,CancellationToken token,Action updated){
-            if(removedFromQueue || cover!=null || lookup!=null || !Covers.CanPreview(Url))return;
+            if(removedFromQueue || HasCopyPreview || !Covers.CanPreview(Url))return;
             previewRoute=new Config{SystemProxy=route.SystemProxy,UseProxy=route.UseProxy,Proxy=route.Proxy,Safari=route.Safari};
             previewUpdated=updated;
             lifetime=token;
             checkedCache=false;
         }
-        bool copyOnly;
+        // A copied preview lives outside the serialized job, including after paste.
+        bool fromCopy,copyOnly;
+        string copyTitle;
+        internal bool HasCopyPreview=>lookup!=null || cover!=null || copiedImage!=null;
         byte[] copiedImage;
         internal void StartCopy(Config cfg,CancellationToken token){
             PreparePreview(cfg,token,null);
             if(previewRoute==null)return;
-            copyOnly=true;checkedCache=true;
+            fromCopy=copyOnly=true;checkedCache=true;
             ReadPoster();
         }
-        internal void AcceptCopy(Config cfg,Action updated){
+        internal void AcceptCopy(Action updated){
             copyOnly=false;previewUpdated=updated;
+        }
+        internal void SetTitle(string title){
+            if(fromCopy)copyTitle=title;
+            else Data.Title=title;
+        }
+        internal void CommitCopy(Config cfg){
+            if(!fromCopy)return;
+            fromCopy=false;
+            if(!string.IsNullOrWhiteSpace(copyTitle))Data.Title=copyTitle;
             if(copiedImage!=null)RequestCover(null,cfg,copiedImage);
-            copiedImage=null;
+            copyTitle=null;copiedImage=null;
+        }
+        internal void ReleaseCopy(){
+            if(!fromCopy)return;
+            StopPreview();
+            copyTitle=null;copiedImage=null;cover=null;
         }
         internal void StopPreview(){
             previewRoute=null;
@@ -94,20 +111,27 @@ namespace Qingzhou {
                         bool Current()=>!token.IsCancellationRequested && !removedFromQueue && State=="待下载";
                         var title=new Progress<string>(value=>{
                             if(!Current() || !string.IsNullOrWhiteSpace(Data.Title) || string.IsNullOrWhiteSpace(value))return;
-                            Data.Title=value;
+                            SetTitle(value);
                             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(Name)));
                             previewUpdated?.Invoke();
                         });
                         string id=Covers.YouTubeId(new Uri(Url));
                         string link=Url;
-                        var page=Task.Run(()=>Covers.PageInfo(cfg,link,token,title),token);
+                        // Start the CDN request on the same worker, even during a busy paste animation.
+                        bool direct=cover==null && Engine.IsPornHub(link);
+                        var page=Task.Run(()=>{
+                            var uri=Covers.PageInfo(cfg,link,token,title);
+                            token.ThrowIfCancellationRequested();
+                            var picture=direct?Covers.FastImage(cfg,link,uri,token):null;
+                            return (uri,picture);
+                        },token);
                         byte[] bytes=null;
                         if(id!=null && cover==null){
                             var art=new Uri("https://i.ytimg.com/vi/"+id+"/maxresdefault.jpg");
                             bytes=await Task.Run(()=>Covers.FastImage(cfg,Url,art,token),token);
                             if(Current() && bytes!=null)RequestCover(null,cfg,bytes);
                         }
-                        var image=await page;
+                        var (image,directBytes)=await page;
                         if(!Current() || SitePacing.Waiting(Url,true))return;
                         if(bytes!=null || cover!=null){
                             if(string.IsNullOrWhiteSpace(Data.Title))
@@ -115,15 +139,9 @@ namespace Qingzhou {
                             return;
                         }
                         if(image==null && id!=null)image=new Uri("https://i.ytimg.com/vi/"+id+"/hqdefault.jpg");
-                        bytes=await Task.Run(()=>Covers.FastImage(cfg,Url,image,token),token);
+                        bytes=direct?directBytes:await Task.Run(()=>Covers.FastImage(cfg,link,image,token),token);
                         if(!Current() || SitePacing.Waiting(Url,true))return;
-                        if(copyOnly){
-                            if(bytes!=null){
-                                var thumb=await Task.Run(()=>Covers.MemoryPreview(bytes),token);
-                                if(!Current())return;
-                                if(copyOnly){copiedImage=bytes;cover=thumb;return;}
-                            }else return;
-                        }
+                        if(copyOnly && bytes==null)return;
                         if(bytes!=null){RequestCover(null,cfg,bytes);return;}
                         var result=await Task.Run(()=>Engine.PosterOnly(cfg,Url,token,title),token);
                         if(Current() && cover==null)RequestCover(result.url,cfg,result.bytes);
@@ -160,12 +178,30 @@ namespace Qingzhou {
         }
         public void RequestCover(string url,Config config,byte[] picture=null){
             if(removedFromQueue || original)return;
+            if(fromCopy){
+                if(picture!=null || copiedImage==null)ShowCopiedImage(picture,url,config);
+                return;
+            }
             if(!Covers.Valid(url,out var uri)){
                 if(picture==null)return;
                 uri=null;
             }
             staged=picture;poster=uri;route=config;
             LoadCover();
+        }
+        async void ShowCopiedImage(byte[] bytes,string url,Config cfg){
+            if(bytes==null){
+                if(!Covers.Valid(url,out var uri))return;
+                var token=lookup?.Token ?? lifetime;
+                try{bytes=await Task.Run(()=>Covers.FastImage(cfg,Url,uri,token),token);}
+                catch(OperationCanceledException){return;}
+                if(bytes==null || token.IsCancellationRequested || !fromCopy || copiedImage!=null)return;
+            }
+            copiedImage=bytes;
+            var thumb=await Task.Run(()=>Covers.MemoryPreview(bytes));
+            if(removedFromQueue || original || copiedImage!=bytes || thumb==null)return;
+            cover=thumb;
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(CoverImage)));
         }
         async void LoadCover(){
             if(loadingCover)return;
