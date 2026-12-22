@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Media3D;
 using System.Windows.Markup;
 using System.Windows.Shapes;
 
@@ -340,45 +341,117 @@ namespace Qingzhou {
 
     // One native, virtualized row. Interpolate the pixel offset instead of
     // recycling the entire set of thumbnails each time the wheel turns.
-    // One shared element travels from the button to the measured artwork slot.
-    // Only the hostname is shown, never URL parameters or clipboard contents.
-    sealed class LinkArrival : FrameworkElement {
+    // The leading edge reaches the slot while the trailing edge is still
+    // leaving the button. Deform the card's pixels together with its outline.
+    sealed class LinkArrival : Grid {
+        const int Bands=64;
+        const double DurationMs=710;
         static readonly DependencyProperty PhaseProperty=DependencyProperty.Register("Phase",typeof(double),typeof(LinkArrival),
-            new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
-        static readonly Brush lime=Motion.Paint("#C8F379"), ink=Motion.Paint("#15200D"), tile=Motion.Paint("#212327");
-        static readonly Pen rim=Motion.Line(lime,1.5);
-        static readonly Pen stroke=Motion.Line(ink,2.5);
-        readonly Point from;
-        readonly Rect to;
-        readonly FormattedText label;
+            new PropertyMetadata(0d,(d,e)=>((LinkArrival)d).Bend((double)e.NewValue)));
+        readonly MeshGeometry3D sheet=new MeshGeometry3D();
+        readonly Rect from,to;
+        readonly bool horizontal,reverse;
         readonly FrameworkElement target;
         readonly Grid root;
         readonly List<FrameworkElement> shifted=new List<FrameworkElement>();
 
         public event Action Finished;
-        public LinkArrival(Grid root,Point from,FrameworkElement target,bool card,string host) {
+        public LinkArrival(Grid root,Rect from,FrameworkElement target,bool card) {
             this.root=root;this.from=from;this.target=target;
             IsHitTestVisible=false;
-            var p=target.TranslatePoint(new Point(),root);
-            to=card ? new Rect(p.X+8,p.Y+3,target.ActualWidth-16,target.ActualHeight-67)
-                    : new Rect(p.X,p.Y,Math.Min(target.ActualWidth,340),Math.Min(target.ActualHeight,76));
-            label=new FormattedText(host,System.Globalization.CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,
-                new Typeface(new FontFamily("Segoe UI"),FontStyles.Normal,FontWeights.SemiBold,FontStretches.Normal),
-                14,ink,VisualTreeHelper.GetDpi(root).PixelsPerDip){MaxTextWidth=158,MaxLineCount=1,Trimming=TextTrimming.CharacterEllipsis};
+            var origin=target.TranslatePoint(new Point(),root);
+            var crop=card ? new Rect(8,3,target.ActualWidth-16,target.ActualHeight-67)
+                          : new Rect(0,0,target.ActualWidth,target.ActualHeight);
+            to=new Rect(origin+new Vector(crop.X,crop.Y),crop.Size);
+            var delta=to.Location-from.Location;
+            horizontal=!card && Math.Abs(delta.X)>Math.Abs(delta.Y)*1.6;
+            reverse=horizontal?delta.X<0:delta.Y<0;
+            for(int i=0;i<=Bands;i++){
+                double u=(double)i/Bands;
+                sheet.TextureCoordinates.Add(horizontal?new Point(u,0):new Point(0,u));
+                sheet.TextureCoordinates.Add(horizontal?new Point(u,1):new Point(1,u));
+                if(i==0)continue;
+                int n=2*i;
+                var indices=sheet.TriangleIndices;
+                indices.Add(n-2);indices.Add(n);indices.Add(n-1);
+                indices.Add(n-1);indices.Add(n);indices.Add(n+1);
+            }
+            sheet.TextureCoordinates.Freeze();
+            sheet.TriangleIndices.Freeze();
+            var material=new DiffuseMaterial(Snapshot(target,crop));
+            var model=new GeometryModel3D(sheet,material){BackMaterial=material};
+            var viewport=new Viewport3D{
+                Camera=new OrthographicCamera(new Point3D(root.ActualWidth/2,-root.ActualHeight/2,1),
+                    new Vector3D(0,0,-1),new Vector3D(0,1,0),root.ActualWidth)
+            };
+            viewport.Children.Add(new ModelVisual3D{Content=new AmbientLight(Colors.White)});
+            viewport.Children.Add(new ModelVisual3D{Content=model});
+            Children.Add(viewport);
             Grid.SetRowSpan(this,Math.Max(1,root.RowDefinitions.Count));
             Panel.SetZIndex(this,5);
             root.Children.Add(this);
             target.Unloaded+=Stop;
             target.DataContextChanged+=Recycled;
             root.SizeChanged+=Stop;
-            var reveal=new DoubleAnimationUsingKeyFrames{FillBehavior=FillBehavior.Stop};
-            reveal.KeyFrames.Add(new DiscreteDoubleKeyFrame(0,TimeSpan.Zero));
-            reveal.KeyFrames.Add(new DiscreteDoubleKeyFrame(0,TimeSpan.FromMilliseconds(475)));
-            reveal.KeyFrames.Add(new LinearDoubleKeyFrame(1,TimeSpan.FromMilliseconds(576)));
-            target.BeginAnimation(OpacityProperty,reveal);
-            var phase=new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(680)){FillBehavior=FillBehavior.Stop};
+            Bend(0);
+            var phase=new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(DurationMs));
             phase.Completed+=Stop;
             BeginAnimation(PhaseProperty,phase);
+        }
+
+        // Capture just the artwork before hiding the real item. A single frozen
+        // texture avoids laying out text or reading the visual tree every frame.
+        static Brush Snapshot(FrameworkElement item,Rect crop){
+            var face=new DrawingVisual();
+            var bounds=new Rect(crop.Size);
+            using(var dc=face.RenderOpen()){
+                dc.PushClip(new RectangleGeometry(bounds,13,13));
+                dc.DrawRectangle(Motion.Paint("#212327"),null,bounds);
+                dc.PushOpacity(.64);
+                dc.DrawRectangle(new VisualBrush(item){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=crop},null,bounds);
+                dc.Pop();
+                dc.DrawRectangle(new LinearGradientBrush(Color.FromArgb(214,198,246,115),Color.FromArgb(7,127,168,71),78),null,bounds);
+                dc.DrawRoundedRectangle(null,Motion.Line(Motion.Paint("#D0F893"),2.5),bounds,13,13);
+                dc.Pop();
+            }
+            double scale=Math.Min(2,VisualTreeHelper.GetDpi(item).DpiScaleX*1.5);
+            var image=new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(crop.Width*scale),
+                (int)Math.Ceiling(crop.Height*scale),96*scale,96*scale,PixelFormats.Pbgra32);
+            image.Render(face);
+            var brush=new ImageBrush(image);
+            brush.Freeze();
+            return brush;
+        }
+
+        static double Mix(double a,double b,double f)=>a+(b-a)*f;
+        void Bend(double t){
+            if(Parent==null)return;
+            var points=new Point3DCollection(2*(Bands+1));
+            for(int i=0;i<=Bands;i++){
+                double u=(double)i/Bands, lead=reverse?1-u:u;
+                double delay=Motion.Ease(Motion.Ease(lead));
+                double s=Motion.Ease((t-.35*(1-delay))/.57);
+                // Pinch at the button, follow an S curve and unfurl at the slot.
+                double arc=Motion.Ease(s);
+                double flare=Motion.Ease((s-.09)/.91);
+                double cx=Mix(from.X+from.Width/2,to.X+to.Width/2,arc);
+                double cy=Mix(from.Y+from.Height/2,to.Y+to.Height/2,arc);
+                double pinch=1-.42*Motion.Ease(s/.23);
+                if(horizontal){
+                    double x=Mix(from.X+from.Width*u,to.X+to.Width*u,s);
+                    double h=Mix(from.Height*pinch,to.Height,flare)/2;
+                    points.Add(new Point3D(x,-cy+h,0));
+                    points.Add(new Point3D(x,-cy-h,0));
+                }else{
+                    double y=Mix(from.Y+from.Height*u,to.Y+to.Height*u,s);
+                    double w=Mix(from.Width*pinch,to.Width,flare)/2;
+                    points.Add(new Point3D(cx-w,-y,0));
+                    points.Add(new Point3D(cx+w,-y,0));
+                }
+            }
+            sheet.Positions=points;
+            target.Opacity=Motion.Ease((t-.84)/.10);
+            Opacity=Motion.Ease(t/.12)*(1-Motion.Ease((t-.87)/.13));
         }
         public void MakeRoom(CardStrip deck) {
             for(int i=1;i<deck.Items.Count && i*deck.Step<deck.ActualWidth+deck.Step;i++){
@@ -387,7 +460,7 @@ namespace Qingzhou {
                 var shift=new TranslateTransform();
                 slot.RenderTransform=shift;
                 shifted.Add(slot);
-                var slide=new DoubleAnimation(-deck.Step,0,TimeSpan.FromMilliseconds(410)){
+                var slide=new DoubleAnimation(-deck.Step,0,TimeSpan.FromMilliseconds(380)){
                     EasingFunction=new CubicEase{EasingMode=EasingMode.EaseInOut},FillBehavior=FillBehavior.Stop
                 };
                 shift.BeginAnimation(TranslateTransform.XProperty,slide);
@@ -399,39 +472,10 @@ namespace Qingzhou {
             root.SizeChanged-=Stop;
             target.Unloaded-=Stop;
             target.DataContextChanged-=Recycled;
-            target.BeginAnimation(OpacityProperty,null);
+            target.ClearValue(OpacityProperty);
             foreach(var slot in shifted)slot.ClearValue(RenderTransformProperty);
             root.Children.Remove(this);
             Finished?.Invoke();
-        }
-        protected override void OnRender(DrawingContext dc) {
-            double t=(double)GetValue(PhaseProperty);
-            double travel=Motion.Ease(t/.74), open=Motion.Ease((t-.49)/.28);
-            double x=from.X+(to.X+to.Width/2-from.X)*travel;
-            double y=from.Y+(to.Y+to.Height/2-from.Y)*travel+Math.Min(74,Math.Abs(to.Y-from.Y)*.22)*Math.Sin(Math.PI*travel);
-            double text=Motion.Ease(t/.18)*(1-Motion.Ease((t-.51)/.18));
-            double w=44+text*(label.Width+16)+64*(1-Motion.Ease(t/.14));
-            w+=(to.Width-w)*open;
-            double h=40+(to.Height-40)*open;
-            double radius=20-7*open;
-            var rect=new Rect(-w/2,-h/2,w,h);
-            dc.PushTransform(new TranslateTransform(x,y));
-            dc.PushOpacity(1-Motion.Ease((t-.75)/.25));
-            dc.DrawRoundedRectangle(lime,null,rect,radius,radius);
-            dc.PushOpacity(Motion.Ease((t-.53)/.13));
-            dc.DrawRoundedRectangle(tile,rim,rect,radius,radius);
-            dc.Pop();
-            dc.PushOpacity(1-Motion.Ease((t-.73)/.21));
-            dc.PushTransform(new TranslateTransform(-9-text*(label.Width+10)/2,-9));
-            dc.PushTransform(new ScaleTransform(.75+.39*open,.75+.39*open,12,12));
-            dc.DrawGeometry(null,stroke,CardStrip.LinkMark);
-            dc.PushOpacity(Motion.Ease((t-.54)/.10));
-            dc.DrawGeometry(null,rim,CardStrip.LinkMark);
-            dc.Pop();
-            dc.Pop();dc.Pop();dc.Pop();
-            dc.PushOpacity(text);
-            dc.DrawText(label,new Point(14-label.Width/2,-label.Height/2));
-            dc.Pop();dc.Pop();dc.Pop();
         }
     }
 
@@ -638,21 +682,21 @@ namespace Qingzhou {
             };
         }
         LinkArrival arrival;
-        void ShowArrival(Row row,Point start){
+        void ShowArrival(Row row,Rect start){
             arrival?.Stop();
             var root=Get<Grid>("Root");
             var deck=Get<CardStrip>("Deck");
             bool card=deck.IsVisible && row!=feature;
             if(List.IsVisible)List.ScrollIntoView(row);
             else if(card)deck.JumpToStart();
-            if(!Motion.Enabled || start==new Point())return;
+            if(!Motion.Enabled || start.IsEmpty)return;
             root.UpdateLayout();
             FrameworkElement target;
             if(List.IsVisible)target=List.ItemContainerGenerator.ContainerFromItem(row) as FrameworkElement;
             else if(card)target=deck.ItemContainerGenerator.ContainerFromItem(row) as FrameworkElement;
             else target=Get<TextBlock>("HeroTitle");
             if(target==null || !target.IsVisible || target.ActualWidth<20 || target.ActualHeight<(card?70:1))return;
-            arrival=new LinkArrival(root,start,target,card,new Uri(row.Url).Host);
+            arrival=new LinkArrival(root,start,target,card);
             arrival.Finished+=()=>arrival=null;
             if(card)arrival.MakeRoom(deck);
         }

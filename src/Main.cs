@@ -744,7 +744,7 @@ namespace Qingzhou {
             string issue=null;
             var root=Get<Grid>("Root");
             var button=Btn(origin);
-            var start=!silent && button.IsVisible ? button.TranslatePoint(new Point(button.ActualWidth/2,button.ActualHeight/2),root) : new Point();
+            var start=!silent && button.IsVisible ? new Rect(button.TranslatePoint(new Point(),root),button.RenderSize) : Rect.Empty;
             Row firstAdded=null;
             foreach(string s in Links.Parse(text)) {
                 string key=History.Key(s);
