@@ -811,15 +811,16 @@ namespace Qingzhou {
             public bool Gentle;
             protected override Freezable CreateInstanceCore()=>new Spring{Gentle=Gentle};
             protected override double EaseInCore(double t){
-                double a=7.8*t,b=(Gentle?5.1:9.1)*t;
-                return t>=1?1:1-Math.Exp(-a)*(Math.Cos(b)+a/b*Math.Sin(b));
+                // WPF can retarget on the first tick. Cancel t before division so t=0 stays finite.
+                double frequency=Gentle?5.1:9.1,b=frequency*t;
+                return t>=1?1:1-Math.Exp(-7.8*t)*(Math.Cos(b)+7.8/frequency*Math.Sin(b));
             }
         }
         public static void To(FrameworkElement view,DependencyProperty key,double end,double ms,Action finish=null){
             double start=(double)view.GetValue(key);
             view.BeginAnimation(key,null);
             view.SetValue(key,end);
-            if(!Motion.Enabled || Math.Abs(end-start)<.001){finish?.Invoke();return;}
+            if(!Motion.Enabled || double.IsNaN(start) || double.IsInfinity(start) || Math.Abs(end-start)<.001){finish?.Invoke();return;}
             var a=new DoubleAnimation(start,end,TimeSpan.FromMilliseconds(ms)){
                 EasingFunction=new Spring{Gentle=view is PhotoStage,EasingMode=EasingMode.EaseIn},FillBehavior=FillBehavior.Stop
             };

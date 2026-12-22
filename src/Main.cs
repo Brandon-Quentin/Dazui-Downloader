@@ -143,18 +143,21 @@ namespace Qingzhou {
         }
 #if !TEST
         [STAThread] public static void Main() {
+            string error="请确认同一目录下仅打开一个大嘴下载器，且软件文件夹可写。";
             try {
                 Directory.CreateDirectory(Files.Data);
                 using(var file=new FileStream(Path.Combine(Files.Data,"运行.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.DeleteOnClose)) {
+                    error="大嘴下载器初始化失败。";
                     Files.Initialize();
                     foreach(string folder in Directory.GetDirectories(Files.Temp,"qz-*"))Files.CleanTemp(folder);
                     var app=new Application();
                     var program=new Program();
                     program.Init();
+                    error="大嘴下载器运行时发生错误。";
                     app.Run(program.win);
                 }
             } catch (Exception ex) {
-                MessageBox.Show("请确认同一目录下仅打开一个大嘴下载器，且软件文件夹可写。\n\n"+ex.GetBaseException().Message,"大嘴下载器",MessageBoxButton.OK,MessageBoxImage.Error);
+                MessageBox.Show(error+"\n\n"+ex.GetBaseException().Message,"大嘴下载器",MessageBoxButton.OK,MessageBoxImage.Error);
             }
         }
 #endif
