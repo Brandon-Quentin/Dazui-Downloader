@@ -351,7 +351,10 @@ namespace Qingzhou {
         readonly FrameworkElement target;
         readonly Grid root;
         readonly List<FrameworkElement> shifted=new List<FrameworkElement>();
-        readonly bool horizontal,reverse;
+        // Normalized slot, window height and lip depth from the reference
+        // silhouette. The button remains full size for input.
+        const double SlotRatio=.044, WindowRatio=.51, LipRatio=.056;
+        readonly bool horizontal,reverse,card;
         readonly double dpi,mouth,distance,reach,slideFraction,extension;
         readonly Rect from,to;
         readonly int[] texture,pixels;
@@ -364,31 +367,41 @@ namespace Qingzhou {
         public event Action Finished;
 
         public LinkArrival(Grid root,Rect start,FrameworkElement target,bool card) {
-            this.root=root;this.target=target;
+            this.root=root;this.target=target;this.card=card;
             IsHitTestVisible=false;
             dpi=VisualTreeHelper.GetDpi(root).DpiScaleX;
             var crop=card ? new Rect(8,3,target.ActualWidth-16,target.ActualHeight-67)
                           : new Rect(0,0,target.ActualWidth,target.ActualHeight);
             var dest=new Rect(target.TranslatePoint(crop.Location,root),crop.Size);
             horizontal=!card && Math.Abs(dest.X-start.X)>Math.Abs(dest.Y-start.Y)*1.6;
-            from=DeviceRect(start);to=DeviceRect(dest);
+            to=DeviceRect(dest);
+            var source=DeviceRect(start);
+            if(card){
+                double widthAtButton=Math.Min(source.Width,to.Width*SlotRatio);
+                source.X+=(source.Width-widthAtButton)/2;
+                source.Width=widthAtButton;
+            }
+            from=source;
             reverse=to.Top<from.Top;
             mouth=reverse?Math.Max(from.Top,to.Bottom):Math.Min(from.Bottom,to.Top);
             distance=reverse?mouth-to.Top:to.Bottom-mouth;
-            double gap=Math.Max(0,distance-to.Height);
-            // Reverse the two phases of the Genie effect. Match the opening
-            // of the sides to the instant the trailing edge clears the slot.
-            // A thumbnail is much shorter than a window. Allow only the
-            // moving surface to extend, leaving both endpoints unchanged.
-            extension=card?Math.Min(gap*.45,to.Height*1.45):0;
             // Timing reference: https://www.raphaelsalaja.com/work/genie
-            double across=(Math.Abs(from.Left-to.Left)+Math.Abs(from.Right-to.Right))/8;
-            double slide=Math.Max(1,Math.Floor(Math.Log(1+distance/(2*dpi))));
-            double bend=Math.Floor(Math.Log(1+across/(2*dpi)));
-            double meet=slide*Math.Acos(1-2*gap/distance)/Math.PI;
-            double total=slide+Math.Max(0,bend-meet);
-            reach=Math.Max(.01,Math.Max(bend,meet)/total);
-            slideFraction=slide/total;
+            // On the strip, keep the neck closed until halfway through the
+            // restore. The full-size list and title keep their own geometry.
+            if(card){
+                reach=.5;
+                slideFraction=1;
+                extension=Math.Max(0,distance*WindowRatio/(1+LipRatio)-to.Height);
+            }else{
+                double gap=Math.Max(0,distance-to.Height);
+                double across=(Math.Abs(from.Left-to.Left)+Math.Abs(from.Right-to.Right))/8;
+                double slide=Math.Max(1,Math.Floor(Math.Log(1+distance/(2*dpi))));
+                double bend=Math.Floor(Math.Log(1+across/(2*dpi)));
+                double meet=slide*Math.Acos(1-2*gap/distance)/Math.PI;
+                double total=slide+Math.Max(0,bend-meet);
+                reach=Math.Max(.01,Math.Max(bend,meet)/total);
+                slideFraction=slide/total;
+            }
 
             // One high-density snapshot for the whole animation. Bound the
             // allocation for very large displays and wide list rows.
@@ -426,7 +439,7 @@ namespace Qingzhou {
             using(var dc=face.RenderOpen()){
                 if(horizontal)dc.PushTransform(new MatrixTransform(Swap));
                 dc.DrawRectangle(new VisualBrush(target){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=crop},null,new Rect(crop.Size));
-                if(extension>0){
+                if(card){
                     var tint=new LinearGradientBrush(Color.FromArgb(75,198,246,115),Color.FromArgb(0,198,246,115),90);
                     dc.DrawRoundedRectangle(tint,null,new Rect(crop.Size),13,13);
                 }
@@ -438,16 +451,25 @@ namespace Qingzhou {
         }
 
         static double Curve(double t)=>.5-.5*Math.Cos(Math.PI*Motion.Clamp(t));
+        // Keep four premultiplied channels in separate 16-bit lanes.
+        static ulong Channels(uint c)=>(c&0x00ff00ffU)|((ulong)(c&0xff00ff00U)<<24);
+        const ulong Lanes=0x00ff00ff00ff00ffUL;
         void Bend(double t){
             if(Parent==null)return;
             double slide=Curve(t/slideFraction);
             double bend=Curve((1-t)/reach);
-            double extra=extension*4*slide*(1-slide);
-            double length=to.Height+extra;
-            double y0=to.Top+(reverse?1:-1)*distance*(1-slide)-extra*.5;
+            double length=to.Height+extension*bend;
+            double lip=card?LipRatio*Curve(t/.20):0;
+            double travel=distance*(slide+lip)/(1+lip);
+            double y0=reverse?mouth-travel:mouth+travel-length;
             top=(int)Math.Floor(y0);
             int width=frame.PixelWidth;
-            for(int y=0;y<frame.PixelHeight;y++){
+            // Skip the part of the buffer still inside the slot.
+            int first=Math.Max(0,(int)Math.Floor((reverse?y0:Math.Max(y0,mouth))-top));
+            int last=Math.Min(frame.PixelHeight,(int)Math.Ceiling((reverse?Math.Min(mouth,y0+length):y0+length)-top));
+            Array.Clear(pixels,0,first*width);
+            Array.Clear(pixels,last*width,pixels.Length-last*width);
+            for(int y=first;y<last;y++){
                 Array.Clear(row,0,width);
                 // Eight interleaved subpixel samples resolve both the curved
                 // silhouette and small details in the compressed part of the card.
@@ -456,7 +478,8 @@ namespace Qingzhou {
                     double v=(screenY-y0)/length;
                     double along=(reverse?mouth-screenY:screenY-mouth)/distance;
                     if(v<0 || v>=1 || along<0)continue;
-                    double k=bend*(1-Curve(along));
+                    double path=card?slide-WindowRatio*(reverse?v:1-v):along;
+                    double k=bend*(1-Curve(path));
                     double x0=to.X+(from.X-to.X)*k-left;
                     double span=to.Width+(from.Width-to.Width)*k;
                     double delta=texWidth/span, dx=((3*j%8)+.5)/8;
@@ -464,20 +487,34 @@ namespace Qingzhou {
                     int end=Math.Min(width,(int)Math.Ceiling(x0+span-dx));
                     int index=(int)(v*texHeight)*texWidth;
                     double sample=(start+dx-x0)*delta;
-                    for(int x=start;x<end;x++,sample+=delta){
-                        uint c=(uint)texture[index+Math.Min(texWidth-1,(int)sample)];
-                        // Sum premultiplied channels in four 16-bit lanes.
-                        row[x]+=(c&0x00ff00ffU)|((ulong)(c&0xff00ff00U)<<24);
+                    if(delta<=8){
+                        for(int x=start;x<end;x++,sample+=delta)
+                            row[x]+=Channels((uint)texture[index+Math.Min(texWidth-1,(int)sample)]);
+                    }else{
+                        // Integrate the narrow footprint between samples. Tiny
+                        // strokes otherwise shimmer as the neck crosses a pixel.
+                        int shift=delta>32?3:delta>16?2:1;
+                        int count=1<<shift;
+                        double stride=delta/(8*count);
+                        sample-=stride*(count-1)*.5;
+                        for(int x=start;x<end;x++,sample+=delta){
+                            ulong sum=0;
+                            for(int i=0;i<count;i++){
+                                int col=Math.Max(0,Math.Min(texWidth-1,(int)(sample+i*stride)));
+                                sum+=Channels((uint)texture[index+col]);
+                            }
+                            row[x]+=(sum>>shift)&Lanes;
+                        }
                     }
                 }
                 for(int x=0;x<width;x++){
-                    ulong avg=((row[x]+0x0004000400040004UL)>>3)&0x00ff00ff00ff00ffUL;
+                    ulong avg=((row[x]+0x0004000400040004UL)>>3)&Lanes;
                     pixels[y*width+x]=(int)(avg|(avg>>24));
                 }
             }
             frame.WritePixels(new Int32Rect(0,0,width,frame.PixelHeight),pixels,width*4,0);
             InvalidateVisual();
-            double move=step*(Curve((t-.08)/.55)-1);
+            double move=step*(Curve((t-.27)/.48)-1);
             foreach(var slot in shifted)
                 if(slot.RenderTransform is TranslateTransform offset && !offset.IsFrozen)offset.X=move;
             target.Opacity=Motion.Ease((t-.90)/.09);
