@@ -236,7 +236,7 @@ namespace Qingzhou {
             win.Closing+=OnClosing;
             win.Closed+=(s,e)=>{lifetime.Cancel();clipboard.Stop();refresh.Stop();meter.Stop();};
             Click("Paste",()=>Paste(false));
-            Click("EmptyPaste",()=>Paste(false));
+            Click("EmptyPaste",()=>Paste(false,"EmptyPaste"));
             Click("EmptyImport",Import);
             Click("Import",Import);
             Click("Add",()=>{if(string.IsNullOrWhiteSpace(Input.Text)) Paste(false); else AddTyped();});
@@ -441,7 +441,7 @@ namespace Qingzhou {
                 return;
             }
             if(feature==null || !List.Items.Contains(feature)){
-                feature=List.Items.Cast<Row>().FirstOrDefault(r=>r.Tab==2) ?? (Row)List.Items[0];
+                feature=List.Items.Cast<Row>().FirstOrDefault(r=>r.Tab==2) ?? (Row)List.Items[count-1];
                 deck.JumpToStart();
             }
             bool changed=mast.DataContext!=feature;
@@ -466,6 +466,7 @@ namespace Qingzhou {
             var deck=Get<CardStrip>("Deck");
             deck.AddHandler(ScrollViewer.ScrollChangedEvent,new ScrollChangedEventHandler((s,e)=>{
                 if(e.OriginalSource is ScrollViewer viewport){
+                    if(viewport.HorizontalOffset>.5 && e.HorizontalChange!=0)arrival?.Stop();
                     Btn("Prev").IsEnabled=viewport.HorizontalOffset>.5;
                     Btn("Next").IsEnabled=viewport.HorizontalOffset<viewport.ScrollableWidth-.5;
                 }
@@ -710,10 +711,10 @@ namespace Qingzhou {
             else return;
             e.Handled=true;
         }
-        bool Paste(bool auto) {
+        bool Paste(bool auto,string origin="Paste") {
             try {
                 string value=Clipboard.GetText();
-                if(!auto || Regex.IsMatch(value,@"^\s*https?://",RegexOptions.IgnoreCase)) Add(value,auto);
+                if(!auto || Regex.IsMatch(value,@"^\s*https?://",RegexOptions.IgnoreCase)) Add(value,auto,origin:origin);
                 return true;
             } catch(Exception) {
                 if(!auto)Tell("暂时无法读取剪贴板，请重试",true);
@@ -729,11 +730,11 @@ namespace Qingzhou {
             catch(Exception ex){Warn("导入失败\n"+ex.Message);}
         }
         bool AddTyped() {
-            bool ok=Add(Input.Text);
+            bool ok=Add(Input.Text,origin:"Add");
             if(ok)Input.Clear();
             return ok;
         }
-        bool Add(string text,bool silent=false,string date=null,bool preview=false,bool confirmed=false) {
+        bool Add(string text,bool silent=false,string date=null,bool preview=false,bool confirmed=false,string origin="Paste") {
             if(!confirmed && Review(text,date??Config.Today,preview,silent))return false;
             string day=date??Config.Today;
             string folder=config.Destination(day);
@@ -741,6 +742,9 @@ namespace Qingzhou {
             var seen=new HashSet<string>(StringComparer.Ordinal);
             int count=0,dupes=0,moved=0,present=0,kept=0,problems=0;
             string issue=null;
+            var root=Get<Grid>("Root");
+            var button=Btn(origin);
+            var start=!silent && button.IsVisible ? button.TranslatePoint(new Point(button.ActualWidth/2,button.ActualHeight/2),root) : new Point();
             Row firstAdded=null;
             foreach(string s in Links.Parse(text)) {
                 string key=History.Key(s);
@@ -771,13 +775,14 @@ namespace Qingzhou {
                 }
                 if(row!=null) {
                     if(row.Tab==4 || row.State=="待下载" && row.Data.AddedDay!=day) {
-                        row.Data.AddedDay=day;row.Data.Folder=null;row.Set("待下载");count++;
+                        row.Data.AddedDay=day;row.Data.Folder=null;row.Set("待下载");
+                        rows.Move(rows.IndexOf(row),count++);
                         if(firstAdded==null)firstAdded=row;
                     }else dupes++;
                     continue;
                 }
                 row=new Row(new Job{Url=s,AddedDay=day,RetryUnverified=history.WasDeleted(s)});
-                rows.Add(row);count++;
+                rows.Insert(count++,row);
                 if(firstAdded==null)firstAdded=row;
             }
             if(seen.Count==0) {
@@ -790,10 +795,14 @@ namespace Qingzhou {
                     Box("Search").Clear();Show("SearchPanel",false);
                     if(Input.Text==text || Input.Text.Length==0)Show("InputRow",false);
                     tabs[count>0?0:3].IsChecked=true;
-                    if(firstAdded!=null){feature=firstAdded;Get<CardStrip>("Deck").JumpToStart();}
+                    if(firstAdded!=null){
+                        if(Chosen().Any())MarkVisible(false);
+                        if(feature==firstAdded)feature=null;
+                        Get<CardStrip>("Deck").JumpToStart();
+                    }
                 }
                 Update();SaveQueue();
-                if(!silent && firstAdded!=null && List.IsVisible)List.ScrollIntoView(firstAdded);
+                if(!silent && firstAdded!=null)ShowArrival(firstAdded,start);
             }
             var notes=new List<string>();
             if(count>0) notes.Add("已加入 "+count+" 项"+(Busy?"，可单独开始":""));

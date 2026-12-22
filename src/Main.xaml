@@ -327,7 +327,8 @@
         <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="36"/><RowDefinition Height="27"/></Grid.RowDefinitions>
         <Border Background="#212327" CornerRadius="13">
           <Grid>
-            <TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" FontSize="36" Foreground="#777B84" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Path Data="{x:Static fx:CardStrip.LinkMark}" Width="28" Height="28" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Stroke="#C8F379" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
             <fx:Artwork Source="{Binding CoverImage}" CornerRadius="13" Cursor="Hand" RenderOptions.BitmapScalingMode="HighQuality" ToolTipService.InitialShowDelay="360">
                         <Border.ToolTip>
                           <ToolTip Placement="Top" HorizontalOffset="10" HasDropShadow="False" IsHitTestVisible="False">

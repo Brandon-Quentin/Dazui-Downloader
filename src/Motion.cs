@@ -340,7 +340,103 @@ namespace Qingzhou {
 
     // One native, virtualized row. Interpolate the pixel offset instead of
     // recycling the entire set of thumbnails each time the wheel turns.
+    // One shared element travels from the button to the measured artwork slot.
+    // Only the hostname is shown, never URL parameters or clipboard contents.
+    sealed class LinkArrival : FrameworkElement {
+        static readonly DependencyProperty PhaseProperty=DependencyProperty.Register("Phase",typeof(double),typeof(LinkArrival),
+            new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
+        static readonly Brush lime=Motion.Paint("#C8F379"), ink=Motion.Paint("#15200D"), tile=Motion.Paint("#212327");
+        static readonly Pen rim=Motion.Line(lime,1.5);
+        static readonly Pen stroke=Motion.Line(ink,2.5);
+        readonly Point from;
+        readonly Rect to;
+        readonly FormattedText label;
+        readonly FrameworkElement target;
+        readonly Grid root;
+        readonly List<FrameworkElement> shifted=new List<FrameworkElement>();
+
+        public event Action Finished;
+        public LinkArrival(Grid root,Point from,FrameworkElement target,bool card,string host) {
+            this.root=root;this.from=from;this.target=target;
+            IsHitTestVisible=false;
+            var p=target.TranslatePoint(new Point(),root);
+            to=card ? new Rect(p.X+8,p.Y+3,target.ActualWidth-16,target.ActualHeight-67)
+                    : new Rect(p.X,p.Y,Math.Min(target.ActualWidth,340),Math.Min(target.ActualHeight,76));
+            label=new FormattedText(host,System.Globalization.CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,
+                new Typeface(new FontFamily("Segoe UI"),FontStyles.Normal,FontWeights.SemiBold,FontStretches.Normal),
+                14,ink,VisualTreeHelper.GetDpi(root).PixelsPerDip){MaxTextWidth=158,MaxLineCount=1,Trimming=TextTrimming.CharacterEllipsis};
+            Grid.SetRowSpan(this,Math.Max(1,root.RowDefinitions.Count));
+            Panel.SetZIndex(this,5);
+            root.Children.Add(this);
+            target.Unloaded+=Stop;
+            target.DataContextChanged+=Recycled;
+            root.SizeChanged+=Stop;
+            var reveal=new DoubleAnimationUsingKeyFrames{FillBehavior=FillBehavior.Stop};
+            reveal.KeyFrames.Add(new DiscreteDoubleKeyFrame(0,TimeSpan.Zero));
+            reveal.KeyFrames.Add(new DiscreteDoubleKeyFrame(0,TimeSpan.FromMilliseconds(475)));
+            reveal.KeyFrames.Add(new LinearDoubleKeyFrame(1,TimeSpan.FromMilliseconds(576)));
+            target.BeginAnimation(OpacityProperty,reveal);
+            var phase=new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(680)){FillBehavior=FillBehavior.Stop};
+            phase.Completed+=Stop;
+            BeginAnimation(PhaseProperty,phase);
+        }
+        public void MakeRoom(CardStrip deck) {
+            for(int i=1;i<deck.Items.Count && i*deck.Step<deck.ActualWidth+deck.Step;i++){
+                var slot=deck.ItemContainerGenerator.ContainerFromIndex(i) as ListBoxItem;
+                if(slot==null)continue;
+                var shift=new TranslateTransform();
+                slot.RenderTransform=shift;
+                shifted.Add(slot);
+                var slide=new DoubleAnimation(-deck.Step,0,TimeSpan.FromMilliseconds(410)){
+                    EasingFunction=new CubicEase{EasingMode=EasingMode.EaseInOut},FillBehavior=FillBehavior.Stop
+                };
+                shift.BeginAnimation(TranslateTransform.XProperty,slide);
+            }
+        }
+        void Recycled(object sender,DependencyPropertyChangedEventArgs e)=>Stop();
+        public void Stop(object sender=null,EventArgs args=null){
+            if(Parent==null)return;
+            root.SizeChanged-=Stop;
+            target.Unloaded-=Stop;
+            target.DataContextChanged-=Recycled;
+            target.BeginAnimation(OpacityProperty,null);
+            foreach(var slot in shifted)slot.ClearValue(RenderTransformProperty);
+            root.Children.Remove(this);
+            Finished?.Invoke();
+        }
+        protected override void OnRender(DrawingContext dc) {
+            double t=(double)GetValue(PhaseProperty);
+            double travel=Motion.Ease(t/.74), open=Motion.Ease((t-.49)/.28);
+            double x=from.X+(to.X+to.Width/2-from.X)*travel;
+            double y=from.Y+(to.Y+to.Height/2-from.Y)*travel+Math.Min(74,Math.Abs(to.Y-from.Y)*.22)*Math.Sin(Math.PI*travel);
+            double text=Motion.Ease(t/.18)*(1-Motion.Ease((t-.51)/.18));
+            double w=44+text*(label.Width+16)+64*(1-Motion.Ease(t/.14));
+            w+=(to.Width-w)*open;
+            double h=40+(to.Height-40)*open;
+            double radius=20-7*open;
+            var rect=new Rect(-w/2,-h/2,w,h);
+            dc.PushTransform(new TranslateTransform(x,y));
+            dc.PushOpacity(1-Motion.Ease((t-.75)/.25));
+            dc.DrawRoundedRectangle(lime,null,rect,radius,radius);
+            dc.PushOpacity(Motion.Ease((t-.53)/.13));
+            dc.DrawRoundedRectangle(tile,rim,rect,radius,radius);
+            dc.Pop();
+            dc.PushOpacity(1-Motion.Ease((t-.73)/.21));
+            dc.PushTransform(new TranslateTransform(-9-text*(label.Width+10)/2,-9));
+            dc.PushTransform(new ScaleTransform(.75+.39*open,.75+.39*open,12,12));
+            dc.DrawGeometry(null,stroke,CardStrip.LinkMark);
+            dc.PushOpacity(Motion.Ease((t-.54)/.10));
+            dc.DrawGeometry(null,rim,CardStrip.LinkMark);
+            dc.Pop();
+            dc.Pop();dc.Pop();dc.Pop();
+            dc.PushOpacity(text);
+            dc.DrawText(label,new Point(14-label.Width/2,-label.Height/2));
+            dc.Pop();dc.Pop();dc.Pop();
+        }
+    }
+
     public sealed class CardStrip : ListBox {
+        public static readonly Geometry LinkMark=Motion.Shape("M10,13 A5,5 0 0 0 17,13 L21,9 A5,5 0 0 0 14,2 L12,4 M14,11 A5,5 0 0 0 7,11 L3,15 A5,5 0 0 0 10,22 L12,20");
         static readonly DependencyProperty SlideProperty=DependencyProperty.Register("Slide",typeof(double),typeof(CardStrip),
             new PropertyMetadata(0d,(d,e)=>((CardStrip)d).viewport?.ScrollToHorizontalOffset((double)e.NewValue)));
         ScrollViewer viewport;
@@ -529,7 +625,7 @@ namespace Qingzhou {
                 noticeQueued=true;
                 List.Dispatcher.BeginInvoke(new Action(()=>{
                     noticeQueued=false;
-                    if(List.IsVisible)Motion.Arrive(List,10,210);
+                    if(List.IsVisible && arrival==null)Motion.Arrive(List,10,210);
                 }),System.Windows.Threading.DispatcherPriority.Loaded);
             };
             var entry=Get<Border>("EntryCard");
@@ -540,6 +636,25 @@ namespace Qingzhou {
                 highlight.Opacity=(bool)e.NewValue?1:0;
                 highlight.BeginAnimation(UIElement.OpacityProperty,Motion.Tween(from,highlight.Opacity,230));
             };
+        }
+        LinkArrival arrival;
+        void ShowArrival(Row row,Point start){
+            arrival?.Stop();
+            var root=Get<Grid>("Root");
+            var deck=Get<CardStrip>("Deck");
+            bool card=deck.IsVisible && row!=feature;
+            if(List.IsVisible)List.ScrollIntoView(row);
+            else if(card)deck.JumpToStart();
+            if(!Motion.Enabled || start==new Point())return;
+            root.UpdateLayout();
+            FrameworkElement target;
+            if(List.IsVisible)target=List.ItemContainerGenerator.ContainerFromItem(row) as FrameworkElement;
+            else if(card)target=deck.ItemContainerGenerator.ContainerFromItem(row) as FrameworkElement;
+            else target=Get<TextBlock>("HeroTitle");
+            if(target==null || !target.IsVisible || target.ActualWidth<20 || target.ActualHeight<(card?70:1))return;
+            arrival=new LinkArrival(root,start,target,card,new Uri(row.Url).Host);
+            arrival.Finished+=()=>arrival=null;
+            if(card)arrival.MakeRoom(deck);
         }
         void AnimatePause(Button button){
             if(button==null || !button.IsEnabled || !(button.Template?.FindName("pause",button) is Brake pedal))return;
