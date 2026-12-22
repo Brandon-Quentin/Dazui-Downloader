@@ -65,6 +65,7 @@ namespace Qingzhou {
     public class Config {
         public string Folder {get;set;} = "下载";
         public bool Daily {get;set;} = true;
+        public bool CopyPoster {get;set;}
         public bool MoveOnImport {get;set;} = true;
         public DownloadOptions Defaults {get;set;} = new DownloadOptions{Cover=true};
         public Config ForJob(Job job) {

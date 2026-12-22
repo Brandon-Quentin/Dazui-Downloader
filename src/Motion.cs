@@ -178,19 +178,29 @@ namespace Qingzhou {
         static readonly Geometry arm=Motion.Shape(cut+"V42 Q87,48 81,54 L76,59 70,50 73,47 Q75,44 75,40Z");
         static readonly Geometry split=Motion.Shape(cut);
         static readonly Geometry impact=Motion.Shape("M61,19 L54,12 M59,29 L49,31 M94,27 L101,20");
-        static readonly Geometry pad=Motion.Shape("F0 M-17,0 H17 Q23,0 23,6 V21 Q23,27 17,27 H-17 Q-23,27 -23,21 V6 Q-23,0 -17,0Z M-12,5 H-4 V22 H-12Z M2,5 H10 V22 H2Z");
+        // Union the arm and pad before cutting both slots. Otherwise the
+        // bottom of the arm can peek through the upper corner of a slot.
+        static readonly Geometry lever=BuildLever();
+        static Geometry BuildLever(){
+            var pad=Motion.Shape("M-17,0 H17 Q23,0 23,6 V21 Q23,27 17,27 H-17 Q-23,27 -23,21 V6 Q-23,0 -17,0Z");
+            var slots=Motion.Shape("M-12,5 H-4 V22 H-12Z M2,5 H10 V22 H2Z");
+            var toPad=new Matrix();
+            toPad.Translate(-face.X,-face.Y);
+            toPad.Rotate(-PadAngle);
+            var local=arm.Clone();
+            local.Transform=new MatrixTransform(toPad);
+            var solid=Geometry.Combine(local,pad,GeometryCombineMode.Union,null,.025,ToleranceType.Absolute);
+            toPad.Invert();
+            var result=Geometry.Combine(solid,slots,GeometryCombineMode.Exclude,new MatrixTransform(toPad),.025,ToleranceType.Absolute);
+            result.Freeze();
+            return result;
+        }
         static readonly Pen spark=Motion.Line(warning,5);
         static readonly Pen halo=Motion.Line(Motion.Paint("#EBFFFFFF"),5);
         static readonly Pen breakLine=Motion.Line(Motion.Paint("#FFF5D6"),4),
             darkBreak=Motion.Line(Motion.Paint("#143D34"),4);
         static void DrawLever(DrawingContext c,Brush color,bool detached){
-            if(detached)c.DrawGeometry(null,halo,arm);
-            c.DrawGeometry(color,null,arm);
-            c.PushTransform(new TranslateTransform(face.X,face.Y));
-            c.PushTransform(new RotateTransform(PadAngle));
-            if(detached)c.DrawGeometry(null,halo,pad);
-            c.DrawGeometry(color,null,pad);
-            c.Pop();c.Pop();
+            c.DrawGeometry(color,detached?halo:null,lever);
         }
         // Only the broken part leaves the icon. Its origin is captured once, so scrolling
         // or reordering the task list cannot steer it while it is in flight.

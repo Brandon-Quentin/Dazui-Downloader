@@ -283,14 +283,20 @@ namespace Qingzhou {
                     Tell("开关未保存，已恢复原设置。"+ex.Message,true);
                 }
             };
+            ConfigureClipboard();
             Check("Monitor").Checked+=(s,e)=>{
                 lastClipboard=GetClipboardSequenceNumber(); clipboard.Start(); Tell("正在监听新复制的链接，加入后请点击开始下载");
             };
-            Check("Monitor").Unchecked+=(s,e)=>{clipboard.Stop();Tell("剪贴板监听已关闭");};
+            Check("Monitor").Unchecked+=(s,e)=>{ConfigureClipboard();Tell(config.CopyPoster?"自动入队已关闭，复制预取仍开启":"剪贴板监听已关闭");};
             clipboard.Tick+=(s,e)=>{
+                if(copiedPoster!=null && DateTime.UtcNow>=copiedUntil)ClearCopiedPoster();
                 uint n=GetClipboardSequenceNumber();
-                if(n==lastClipboard || n==0) return;
-                if(Modal || !Paste(true))return;
+                if(n==lastClipboard || n==0 || Modal)return;
+                if(Check("Monitor").IsChecked==true){
+                    if(!Paste(true))return;
+                }else if(config.CopyPoster){
+                    try{PreviewCopy(Clipboard.GetText());}catch(Exception){return;}
+                }
                 lastClipboard=n;
             };
             Click("OpenDir",()=>OpenFolder(config.Destination()));
@@ -741,9 +747,49 @@ namespace Qingzhou {
             else return;
             e.Handled=true;
         }
+        // One short-lived entry, kept separate from the queue until an explicit
+        // import. Never send the copied query string or use account credentials.
+        Row copiedPoster;
+        DateTime copiedUntil;
+        void ClearCopiedPoster(){
+            copiedPoster?.StopPreview();
+            copiedPoster=null;
+        }
+        void ConfigureClipboard(){
+            ClearCopiedPoster();
+            lastClipboard=GetClipboardSequenceNumber();
+            clipboard.Interval=TimeSpan.FromMilliseconds(config.CopyPoster?150:400);
+            clipboard.IsEnabled=config.CopyPoster || Check("Monitor").IsChecked==true;
+        }
+        void PreviewCopy(string value){
+            ClearCopiedPoster();
+            if(!config.CopyPoster || string.IsNullOrWhiteSpace(value) || value.Length>4096)return;
+            string link=value.Trim();
+            if(link.Any(char.IsWhiteSpace) || !Covers.Valid(link,out var uri) ||
+               !Regex.IsMatch(uri.IdnHost,@"^(?:(?:www|m|[a-z]{2})\.)?pornhub\.com$",RegexOptions.IgnoreCase) ||
+               uri.AbsolutePath!="/view_video.php" || SitePacing.Waiting(link,true))return;
+            string key=History.Key(link);
+            if(!Regex.IsMatch(key,@"^pornhub:[A-Za-z0-9_-]{6,32}$") || rows.Any(r=>History.Key(r.Url)==key))return;
+            var canonical=uri.GetLeftPart(UriPartial.Path)+"?viewkey="+key.Substring(8);
+            copiedUntil=DateTime.UtcNow.AddSeconds(90);
+            copiedPoster=new Row(new Job{Url=canonical,State="待下载"});
+            copiedPoster.StartCopy(config,lifetime.Token);
+        }
+        Row NewWaitingRow(string link,string key,string day,bool silent){
+            Row row=null;
+            if(copiedPoster!=null && config.CopyPoster && copiedUntil>DateTime.UtcNow && History.Key(copiedPoster.Url)==key){
+                row=copiedPoster;copiedPoster=null;
+                row.AcceptCopy(config,PreviewUpdated);
+            }
+            if(row==null)row=new Row(new Job{Url=link,State="待下载"});
+            row.Data.Url=link;row.Data.AddedDay=day;row.Data.RetryUnverified=history.WasDeleted(link);
+            if(!silent)row.PreparePreview(config,lifetime.Token,PreviewUpdated);
+            return row;
+        }
         bool Paste(bool auto,string origin="Paste") {
             try {
                 string value=Clipboard.GetText();
+                if(auto && config.CopyPoster)PreviewCopy(value);
                 if(!auto || Regex.IsMatch(value,@"^\s*https?://",RegexOptions.IgnoreCase)) Add(value,auto,origin:origin);
                 return true;
             } catch(Exception) {
@@ -812,8 +858,7 @@ namespace Qingzhou {
                     }else dupes++;
                     continue;
                 }
-                row=new Row(new Job{Url=s,AddedDay=day,RetryUnverified=history.WasDeleted(s)});
-                if(!silent)row.PreparePreview(config,lifetime.Token,PreviewUpdated);
+                row=NewWaitingRow(s,key,day,silent);
                 rows.Insert(count++,row);
                 if(firstAdded==null)firstAdded=row;
             }
@@ -1123,7 +1168,7 @@ namespace Qingzhou {
                     Directory.CreateDirectory(Files.Absolute(c.Folder));
                     Files.Save(Files.Settings,c);
                     bool change=c.Folder!=config.Folder || c.Daily!=config.Daily;
-                    config=c;scheduler.Reset(c);
+                    config=c;scheduler.Reset(c);ConfigureClipboard();
                     if(change) foreach(var r in rows.Where(x=>x.Tab==4 || x.Tab==1 || x.Tab==5)) r.Data.Folder=null;
                     SaveQueue(); UpdatePath(); UpdateSpeed(); CloseModal(); RefreshHomeProxy(); Tell("设置已保存");
                 }catch(Exception ex){Warn("无法保存设置\n"+ex.Message);}
@@ -1151,7 +1196,7 @@ namespace Qingzhou {
                 (Path.IsPathRooted(folder) && !Regex.IsMatch(folder,@"^(?:[A-Za-z]:[\\/]|\\\\[^\\])")))
                 throw new InvalidDataException("请填写有效的文件夹路径。");
             return new Config {Folder=Files.Portable(folder),Daily=Check("Daily").IsChecked==true,
-                MoveOnImport=config.MoveOnImport,Defaults=config.Defaults,Cookies=pendingCookies,
+                CopyPoster=Check("CopyPoster").IsChecked==true,MoveOnImport=config.MoveOnImport,Defaults=config.Defaults,Cookies=pendingCookies,
                 SystemProxy=Get<RadioButton>("ProxyAuto").IsChecked==true,
                 UseProxy=Get<RadioButton>("ProxyManual").IsChecked==true,
                 Proxy=Get<RadioButton>("ProxyManual").IsChecked==true?Box("ProxyBox").Text.Trim():config.Proxy,
@@ -1168,6 +1213,7 @@ namespace Qingzhou {
         void Fill(Config c) {
             PreviewCookies(c.Cookies);
             Check("Adaptive").IsChecked=c.Adaptive;
+            Check("CopyPoster").IsChecked=c.CopyPoster;
             Check("Turbo").IsChecked=c.Turbo;
             Get<ComboBox>("Workers").SelectedIndex=Math.Max(0,Math.Min(5,c.Parallel-1));
             var index=Array.IndexOf(new[]{8,12,16,24,32},c.Fragments);

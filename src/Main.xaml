@@ -1035,7 +1035,9 @@
               </DockPanel>
             </Border>
             <CheckBox Name="Adaptive" Content="自适应并发，按速度和重试情况调节新任务" Margin="0,15,0,0" IsEnabled="{Binding IsChecked,ElementName=Turbo}"/>
-              <TextBlock Text="并行上限控制同时下载的视频数，分片上限控制单个 HLS 视频的并发数。" TextWrapping="Wrap" Foreground="#627267" FontSize="12" Margin="0,12,0,0" LineHeight="19"/>
+              <TextBlock Text="并行上限控制同时下载的视频数，分片上限控制单个 HLS 视频的并发数。" TextWrapping="Wrap" Foreground="#627267" FontSize="12" Margin="0,8,0,0" LineHeight="19"/>
+              <CheckBox Name="CopyPoster" Content="复制单条 Pornhub 链接时预取标题和封面" Margin="0,12,0,0"/>
+              <TextBlock Text="运行期间读取新复制的文本。即使未粘贴也会访问对应视频页，预览仅在内存中保留 90 秒。" TextWrapping="Wrap" Foreground="#627267" FontSize="12" Margin="0,5,0,0" LineHeight="18"/>
             </StackPanel>
             <StackPanel Name="ConnectionPanel">
             <DockPanel Margin="0,0,0,7">

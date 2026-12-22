@@ -49,8 +49,8 @@ namespace Qingzhou {
     internal partial class Row {
         BitmapSource cover;
         bool loadingCover,removedFromQueue,checkedCache;
-        // Only explicitly imported rows may fetch a poster. Virtualized cards start
-        // the lookup on first binding, after checking the persistent artwork cache.
+        // Imported rows start on first binding. An opted-in clipboard preview
+        // may start sooner, with no file writes, cookies or extractor process.
         static readonly SemaphoreSlim lookups=new SemaphoreSlim(2);
         Config previewRoute;
         Action previewUpdated;
@@ -63,7 +63,20 @@ namespace Qingzhou {
             lifetime=token;
             checkedCache=false;
         }
-        void StopPreview(){
+        bool copyOnly;
+        byte[] copiedImage;
+        internal void StartCopy(Config cfg,CancellationToken token){
+            PreparePreview(cfg,token,null);
+            if(previewRoute==null)return;
+            copyOnly=true;checkedCache=true;
+            ReadPoster();
+        }
+        internal void AcceptCopy(Config cfg,Action updated){
+            copyOnly=false;previewUpdated=updated;
+            if(copiedImage!=null)RequestCover(null,cfg,copiedImage);
+            copiedImage=null;
+        }
+        internal void StopPreview(){
             previewRoute=null;
             lookup?.Cancel();
         }
@@ -86,7 +99,8 @@ namespace Qingzhou {
                             previewUpdated?.Invoke();
                         });
                         string id=Covers.YouTubeId(new Uri(Url));
-                        var page=Task.Run(()=>Covers.PageInfo(cfg,Url,token,title),token);
+                        string link=Url;
+                        var page=Task.Run(()=>Covers.PageInfo(cfg,link,token,title),token);
                         byte[] bytes=null;
                         if(id!=null && cover==null){
                             var art=new Uri("https://i.ytimg.com/vi/"+id+"/maxresdefault.jpg");
@@ -103,6 +117,13 @@ namespace Qingzhou {
                         if(image==null && id!=null)image=new Uri("https://i.ytimg.com/vi/"+id+"/hqdefault.jpg");
                         bytes=await Task.Run(()=>Covers.FastImage(cfg,Url,image,token),token);
                         if(!Current() || SitePacing.Waiting(Url,true))return;
+                        if(copyOnly){
+                            if(bytes!=null){
+                                var thumb=await Task.Run(()=>Covers.MemoryPreview(bytes),token);
+                                if(!Current())return;
+                                if(copyOnly){copiedImage=bytes;cover=thumb;return;}
+                            }else return;
+                        }
                         if(bytes!=null){RequestCover(null,cfg,bytes);return;}
                         var result=await Task.Run(()=>Engine.PosterOnly(cfg,Url,token,title),token);
                         if(Current() && cover==null)RequestCover(result.url,cfg,result.bytes);
@@ -427,6 +448,9 @@ namespace Qingzhou {
         internal static void Forget(string link){
             foreach(string suffix in new[]{"",".site",".frame"})
                 try{File.Delete(Cache(link,suffix));}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+        internal static BitmapImage MemoryPreview(byte[] bytes){
+            try{return Decode(bytes,640);}catch(Exception){return null;}
         }
         static BitmapImage Decode(byte[] bytes,int width=192){
             using(var stream=new MemoryStream(bytes)){
