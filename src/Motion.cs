@@ -443,16 +443,20 @@ namespace Qingzhou {
         static readonly Pen rimLight=Motion.Line(glint,3.5);
         static readonly Geometry reflection=Motion.Shape("M0 40 L25 0 H57 L32 40Z M40 40 L65 0 H70 L45 40Z");
         static readonly Brush gleam=Motion.Paint("#4AFDF4E2");
-        static void Rush(DrawingContext c,double phase){
+        static void Rush(DrawingContext c,double phase,double intensity){
             double cycle=phase*2*Math.PI;
-            double trail=266+36*Math.Sin(3*cycle)+13*Math.Cos(7*cycle);
+            double reach=.32+1.32*intensity;
+            double trail=reach*(266+36*Math.Sin(3*cycle)+13*Math.Cos(7*cycle));
+            c.PushOpacity(.4+.6*intensity);
             c.DrawRectangle(tail,null,new Rect(6-trail,42,trail,5));
-            c.DrawRectangle(lamp,null,new Rect(293,48,121+16*Math.Sin(cycle*4),4));
+            c.DrawRectangle(lamp,null,new Rect(293,48,68+100*intensity+16*Math.Sin(cycle*4),4));
+            c.Pop();
             // Stagger the streaks and fade at each wrap so the loop has no visible seam.
             void Streak(double t,double start,double y,double travel,double length,double thickness,Brush brush){
                 t-=Math.Floor(t);
                 double envelope=Math.Sin(Math.PI*t);
-                c.PushOpacity(.8*envelope*envelope);
+                length*=.54+.94*intensity;
+                c.PushOpacity((.34+.66*intensity)*envelope*envelope);
                 c.DrawRoundedRectangle(brush,null,new Rect(start-travel*t-length,y,length,thickness),2,2);
                 c.Pop();
             }
@@ -486,14 +490,18 @@ namespace Qingzhou {
             for(double x=-2*step*phase;x<span;x+=2*step)
                 c.DrawRectangle(asphalt,null,new Rect(x,road-9,step*.44,1));
         }
-        internal static void Draw(DrawingContext c,double x,double road,double width,bool stopped,double phase,double span){
+        internal static void Draw(DrawingContext c,double x,double road,double width,bool stopped,double phase,double span,double intensity){
             bool racing=phase>=0;
             double scale=width/300,angle=x/(21*scale)*180/Math.PI+(racing?phase*turns*360:0);
-            if(racing)Road(c,span,road,scale,phase);
+            if(racing){
+                c.PushOpacity(.62+.38*intensity);
+                Road(c,span,road,scale,phase);
+                c.Pop();
+            }
             c.PushTransform(new TranslateTransform(x,road-102*scale));
             c.PushTransform(new ScaleTransform(scale,scale));
             if(racing){
-                Rush(c,phase);
+                Rush(c,phase,intensity);
                 // The body rides lightly on the suspension. Tyres stay on the baseline.
                 c.PushTransform(new TranslateTransform(0,1.2*Math.Sin(phase*8*Math.PI)+.45*Math.Sin(phase*14*Math.PI)));
             }
@@ -850,8 +858,24 @@ namespace Qingzhou {
         public static readonly DependencyProperty DrivingProperty=DependencyProperty.Register("Driving",typeof(bool),typeof(ProgressStrip),
             new PropertyMetadata(false,(o,e)=>((ProgressStrip)o).UpdateDrive()));
         public bool Driving{get=>(bool)GetValue(DrivingProperty);set=>SetValue(DrivingProperty,value);}
+        public static readonly DependencyProperty BytesPerSecondProperty=DependencyProperty.Register("BytesPerSecond",typeof(double),typeof(ProgressStrip));
+        public double BytesPerSecond{get=>(double)GetValue(BytesPerSecondProperty);set=>SetValue(BytesPerSecondProperty,value);}
         static readonly DependencyProperty PhaseProperty=DependencyProperty.Register("Phase",typeof(double),typeof(ProgressStrip),
-            new FrameworkPropertyMetadata(-1d,FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(-1d,FrameworkPropertyMetadataOptions.AffectsRender,
+                (o,e)=>((ProgressStrip)o).Advance((double)e.OldValue,(double)e.NewValue)));
+        double travel,intensity;
+        void Advance(double previous,double now){
+            if(previous<0 || now<0){travel=intensity=0;return;}
+            // Integrate the rate instead of restarting the clock on each speed sample.
+            double step=now-previous;
+            if(step<0)step+=1;
+            double mib=BytesPerSecond/1048576;
+            double target=mib>0 ? 1-14/(14+mib) : 0;
+            double old=intensity;
+            intensity+=(target-old)*(1-Math.Exp(-6*step));
+            // A small idle speed keeps the road moving even before the first byte.
+            travel=(travel+step*(.38+1.55*(old+intensity)/2))%1;
+        }
         void UpdateDrive(){
             var run=Driving && IsVisible && Motion.Enabled;
             BeginAnimation(PhaseProperty,run?new DoubleAnimation(0,1,TimeSpan.FromSeconds(1.35)){
@@ -861,6 +885,7 @@ namespace Qingzhou {
             IsVisibleChanged+=(s,e)=>{if(Driving)UpdateDrive();};
             DataContextChanged+=(o,e)=>{
                 BeginAnimation(PositionProperty,null);
+                intensity=0;
                 Position=e.NewValue is Row row?row.Fraction:Fraction;
             };
         }
@@ -879,8 +904,8 @@ namespace Qingzhou {
             if(progress>0)c.DrawRoundedRectangle(Ink,null,new Rect(0,y,w*progress,h),h/2,h/2);
             if(showCar){
                 double size=Math.Min(Math.Min(Name=="HeroRoad"?76:60,w*.52),(y-.5)*300/102);
-                double phase=State=="下载中"?(double)GetValue(PhaseProperty):-1;
-                if(size>0)V800.Draw(c,(w-size)*progress,y,size,State!="下载中",phase,w);
+                double phase=State=="下载中" && (double)GetValue(PhaseProperty)>=0?travel:-1;
+                if(size>0)V800.Draw(c,(w-size)*progress,y,size,State!="下载中",phase,w,intensity);
             }
         }
     }
