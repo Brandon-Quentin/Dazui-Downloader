@@ -191,7 +191,7 @@ namespace Qingzhou {
             if(size<=0)return;
             c.PushTransform(new TranslateTransform((ActualWidth-size)/2,(ActualHeight-size)/2));
             c.PushTransform(new ScaleTransform(size/100,size/100));
-            bool dark=TemplatedParent is Button button && button.Name=="DetailAction";
+            bool dark=TemplatedParent is Button button && (button.Name=="DetailAction" || button.Name=="Act" || button.Name=="PauseChosen" || button.Name=="PauseAll");
             double phase=Phase,fade=Motion.Ease((phase-FadeStart)/(.96-FadeStart));
             if(fade<1){
                 c.PushOpacity(1-fade);
@@ -340,6 +340,38 @@ namespace Qingzhou {
         }
     }
 
+    // Read larger images only for visible cards. Recycled slots may acquire a
+    // different task while decoding, so a late result must never replace it.
+    public sealed class Artwork : Border {
+        public static readonly DependencyProperty SourceProperty=DependencyProperty.Register("Source",typeof(ImageSource),typeof(Artwork),
+            new PropertyMetadata(null,(o,e)=>((Artwork)o).Display()));
+        public ImageSource Source {get=>(ImageSource)GetValue(SourceProperty);set=>SetValue(SourceProperty,value);}
+        static readonly System.Threading.SemaphoreSlim slots=new System.Threading.SemaphoreSlim(2);
+        int version;
+        public Artwork(){
+            Loaded+=(o,e)=>Display();
+            Unloaded+=(o,e)=>{version++;Background=null;};
+        }
+        static ImageBrush BrushFor(ImageSource image){
+            return new ImageBrush(image){Stretch=Stretch.UniformToFill,
+                AlignmentY=image.Width>image.Height ? AlignmentY.Top : AlignmentY.Center};
+        }
+        async void Display(){
+            int id=++version;
+            Background=null;
+            if(!IsLoaded || Source==null || !(DataContext is Row row))return;
+            Background=BrushFor(Source);
+            if(Source.Width>=900)return;
+            await slots.WaitAsync();
+            try{
+                if(id!=version)return;
+                var image=await System.Threading.Tasks.Task.Run(()=>Covers.Preview(row.Url));
+                if(id==version && row==DataContext && image!=null && image.PixelWidth>Source.Width)
+                    Background=BrushFor(image);
+            }finally{slots.Release();}
+        }
+    }
+
     public sealed class ProgressStrip : FrameworkElement {
         public static readonly DependencyProperty StateProperty=DependencyProperty.Register("State",typeof(string),typeof(ProgressStrip),
             new FrameworkPropertyMetadata("",FrameworkPropertyMetadataOptions.AffectsRender,(o,e)=>((ProgressStrip)o).BeginAnimation(PositionProperty,null)));
@@ -364,7 +396,7 @@ namespace Qingzhou {
             bool interpolate=State=="下载中" && IsVisible && Motion.Enabled && v>old && v-old<.5;
             BeginAnimation(PositionProperty,interpolate?Motion.Tween(old,v,460):null);
         }
-        static readonly Brush rest=Motion.Paint("#DDE5E0");
+        static readonly Brush rest=Motion.Paint("#52FFFFFF");
         protected override void OnRender(DrawingContext c){
             double w=ActualWidth,h=Math.Min(3,ActualHeight);if(h<1 || w<5)return;
             bool showCar=w>=62 && (State=="下载中" || State=="已暂停" || State=="暂停中");

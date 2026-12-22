@@ -65,8 +65,8 @@ namespace Qingzhou {
         }
         public double Fraction => Math.Max(0,value)/100;
         public string Percent => value<0?"—":value.ToString("0.#")+"%";
-        public string Ink => Done?"#536E63":Tab==4?"#B34134":Tab==5?"#94601C":Tab==2?"#087152":"#64736C";
-        public string Bar => Done?"#AEC9BD":Tab==4?"#C85B50":Tab==5?"#D3A24D":Tab==2?"#16805F":"#99AFA5";
+        public string Ink => Done?"#B0DABD":Tab==4?"#FF9C86":Tab==5?"#F1F1F4":Tab==2?"#C8F379":"#DFE2E6";
+        public string Bar => Tab==4?"#EA8376":Tab==2?"#C8F379":"#E0E1E5";
         public string Icon => Done?"\uE838":Tab==4?"\uE72C":CanStart?"\uE768":"\uE769";
         public string ActionText => Done?"定位":Tab==4?"重试":Tab==5?"继续":CanStart?"开始":"暂停";
         public string Tip => Done?"打开所在文件夹":State=="排队中"?"暂停排队":ActionText+"此任务";
@@ -177,10 +177,8 @@ namespace Qingzhou {
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 win=LoadInterface(stream);
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png"))
-                Get<Image>("Brand").Source=new System.Windows.Media.Imaging.FormatConvertedBitmap(
-                    System.Windows.Media.Imaging.BitmapFrame.Create(stream,
-                        System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad),
-                    PixelFormats.Gray8,null,0);
+                Get<Image>("Brand").Source=System.Windows.Media.Imaging.BitmapFrame.Create(stream,
+                    System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
             win.Loaded+=async(s,e)=>{
                 try{
                     foreach(var r in legacyFiles){
@@ -217,7 +215,7 @@ namespace Qingzhou {
             ArmMotion();
             foreach(var b in tabs) b.Checked+=(s,e)=>{
                 MarkVisible(false);
-                tab=Array.IndexOf(tabs,s);
+                tab=Array.IndexOf(tabs,s);selecting=false;cardPage=0;
                 if(tab==3 || view.SortDescriptions.Count>0)using(view.DeferRefresh()){
                     view.SortDescriptions.Clear();
                     if(tab==3)view.SortDescriptions.Add(new SortDescription(nameof(Row.CompletedUtc),ListSortDirection.Descending));
@@ -243,7 +241,7 @@ namespace Qingzhou {
             Click("Import",Import);
             Click("Add",()=>{if(string.IsNullOrWhiteSpace(Input.Text)) Paste(false); else AddTyped();});
             Click("ClearInput",()=>Input.Clear());
-            Input.TextChanged+=(s,e)=>{Show("Hint",Input.Text.Length==0);Show("ClearInput",Input.Text.Length>0);};
+            Input.TextChanged+=(s,e)=>{Show("Hint",Input.Text.Length==0);Show("ClearInput",Input.Text.Length>0);RefreshStart();};
             Input.AllowDrop=false;
             DataObject.AddPastingHandler(Input,(s,e)=>{
                 if(!e.DataObject.GetDataPresent(DataFormats.UnicodeText))return;
@@ -290,6 +288,7 @@ namespace Qingzhou {
             };
             Click("OpenDir",()=>OpenFolder(config.Destination()));
             Click("Start",()=>{
+                if(!string.IsNullOrWhiteSpace(Input.Text) && !Input.IsVisible){Compose(true);Tell("输入框里还有未提交的链接，请先确认或清空。");return;}
                 if(!string.IsNullOrWhiteSpace(Input.Text) && !AddTyped()){
                     if(previewItems!=null){afterStart=true;RenderImport();}return;
                 }
@@ -373,6 +372,7 @@ namespace Qingzhou {
             all.IsEnabled=!view.IsEmpty;
             all.IsChecked=n==0?false:n==List.Items.Count?true:(bool?)null;
             Show("BulkTools",n>0 || filtering);Show("NormalTools",n==0 && !filtering);
+            RefreshBoard();
             Label("SelectedCount").Text=(filtering?"匹配 ":"已选 ")+targets.Count+" 项";
             Btn("Unmark").Content=filtering?"清空搜索":"取消选择";
             Btn("Unmark").ToolTip=Btn("Unmark").Content+"  Esc";
@@ -381,25 +381,154 @@ namespace Qingzhou {
             Btn("StartChosen").IsEnabled=!pausingAll && targets.Any(r=>r.CanStart);
             Btn("PauseChosen").IsEnabled=!pausingAll && targets.Any(r=>r.State=="下载中" || r.State=="排队中");
         }
+        bool useList,selecting;
+        int cardPage;
+        Row feature;
+        void RefreshStart(){
+            Btn("Start").IsEnabled=!pausingAll && (!string.IsNullOrWhiteSpace(Input.Text) || rows.Any(r=>r.State=="待下载" || r.State=="已暂停"));
+        }
+        void Compose(bool open){
+            Show("InputRow",open);
+            if(open){
+                Show("SearchPanel",false);
+                Box("Search").Clear();
+                Input.Focus();
+            }else Btn("Compose").Focus();
+            RefreshBoard();
+        }
+        void FindTasks(bool open){
+            Show("SearchPanel",open);
+            var search=Box("Search");
+            if(open){
+                Show("InputRow",false);
+                search.Focus();search.SelectAll();
+            }else{search.Clear();Btn("Find").Focus();}
+            RefreshBoard();
+        }
+        void TurnPage(int direction){
+            cardPage+=direction;
+            RefreshBoard();
+        }
+        void RefreshBoard(){
+            if(view==null)return;
+            var deck=Get<UniformGrid>("Deck");
+            var mast=Get<Grid>("Feature");
+            var size=Get<Grid>("Root").RenderSize;
+            double w=size.Width,h=size.Height;
+            bool searching=Get<Border>("SearchPanel").Visibility==Visibility.Visible;
+            bool editing=Get<DockPanel>("InputRow").Visibility==Visibility.Visible;
+            bool selection=selecting || Get<DockPanel>("BulkTools").Visibility==Visibility.Visible;
+            bool gallery=tab==0 && !useList && !searching && !selection && !editing;
+            int count=List.Items.Count;
+            bool show=gallery && count!=0;
+            Show("MarkAll",!gallery);
+            Show("ViewMode",tab==0 && !searching && !editing && count>0 && !selecting);
+            Show("SelectMode",tab==0 && count>0 && !searching && !editing && !useList);
+            Btn("SelectMode").Content=selecting?"退出多选":"多选";
+            Btn("ViewMode").Content=gallery?"列表":"封面";
+            Btn("ViewMode").Tag=gallery?"\uE8FD":"\uE91B";
+            Show("Rows",!gallery);
+            Show("Feature",show);
+            Show("Deck",show && count>1);
+            Show("Section",!selection);
+            Show("Count",!selection);
+            var height=(RowDefinition)win.FindName("MastHeight");
+            // Reserve the tool and status rows even at the minimum window size.
+            double banner=Math.Max(304,Math.Min(h-322,h*(count<=3 ? .45 : .49)));
+            height.Height=new GridLength(!show?76:count==1?Math.Max(280,h-160):banner);
+            Label("Section").Text=show && count>1?"其他任务":tab==0?"下载队列":tabs[tab].Content.ToString();
+            Label("Count").Text=count>0?(show && count>1?count-1:count).ToString():"";
+            if(!show){
+                Show("Pager",false);deck.Children.Clear();mast.DataContext=null;
+                if(feature!=null && (!Visible(feature) || !rows.Contains(feature)))feature=null;
+                return;
+            }
+            if(feature==null || !List.Items.Contains(feature)){
+                feature=List.Items.Cast<Row>().FirstOrDefault(r=>r.Tab==2) ?? (Row)List.Items[0];
+                cardPage=0;
+            }
+            mast.DataContext=feature;
+            int columns=Math.Min(Math.Max(2,count-1),Math.Max(3,(int)(w/355)));
+            int pages=Math.Max(1,(count-2+columns)/columns);
+            cardPage=Math.Min(Math.Max(0,cardPage),pages-1);
+            Show("Pager",pages>1);
+            Btn("Prev").IsEnabled=cardPage>0;
+            Btn("Next").IsEnabled=cardPage<pages-1;
+            Label("PageNumber").Text=(cardPage+1)+" / "+pages;
+            int skip=cardPage*columns,used=Math.Min(columns,count-1-skip);
+            deck.Columns=columns;
+            deck.Height=Math.Max(144,Math.Min((w-50)/columns*.56+65,h-banner-150));
+            int head=List.Items.IndexOf(feature);
+            while(deck.Children.Count>used)deck.Children.RemoveAt(deck.Children.Count-1);
+            for(int i=0;i<used;i++){
+                int index=i+skip;
+                var item=(Row)List.Items[index>=head?index+1:index];
+                if(i==deck.Children.Count){
+                    var slot=new ContentControl{ContentTemplate=(DataTemplate)win.FindResource("MovieCard"),
+                        HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch};
+                    slot.MouseLeftButtonUp+=(o,e)=>{
+                        if(e.Handled || !(slot.Content is Row chosen))return;
+                        feature=chosen;RefreshBoard();e.Handled=true;
+                    };
+                    slot.MouseRightButtonUp+=(o,e)=>{if(slot.Content is Row r)ShowMenu(r,slot,true);e.Handled=true;};
+                    deck.Children.Add(slot);
+                }
+                ((ContentControl)deck.Children[i]).Content=item;
+            }
+        }
+        void SetupBoard(){
+            var deck=Get<UniformGrid>("Deck");
+            deck.AddHandler(ButtonBase.ClickEvent,new RoutedEventHandler((s,e)=>{
+                if(!(e.OriginalSource is Button b) || !(b.DataContext is Row r))return;
+                if(b.Name=="CardAct"){AnimatePause(b);Act(r);}
+                else if(b.Name=="CardMore")ShowMenu(r,b);
+            }));
+            deck.PreviewMouseWheel+=(s,e)=>{TurnPage(e.Delta>0?-1:1);e.Handled=true;};
+            Click("HeroAct",()=>{if(feature!=null)Act(feature);});
+            Click("HeroFolder",()=>{if(feature!=null)OpenTaskFolder(feature);});
+            Click("HeroMore",()=>{if(feature!=null)ShowMenu(feature,Btn("HeroMore"));});
+            Label("HeroTitle").MouseLeftButtonUp+=(s,e)=>{if(feature!=null)Details(feature);};
+            Get<Grid>("Feature").MouseRightButtonUp+=(s,e)=>{if(feature!=null)ShowMenu(feature,Btn("HeroMore"),true);};
+            Click("Prev",()=>TurnPage(-1));
+            Click("Next",()=>TurnPage(1));
+            Click("Find",()=>FindTasks(!Get<Border>("SearchPanel").IsVisible));
+            Click("Compose",()=>Compose(!Get<DockPanel>("InputRow").IsVisible));
+            Click("CloseInput",()=>Compose(false));
+            Click("ViewMode",()=>{useList=!useList;selecting=false;RefreshBoard();});
+            Click("SelectMode",()=>{selecting=!selecting;RefreshBoard();});
+        }
+        void OpenTaskFolder(Row r){
+            if(!string.IsNullOrEmpty(r.Data.FileName))Locate(r);
+            else OpenFolder(r.Data.Folder!=null?Files.Absolute(r.Data.Folder):config.Destination(r.Data.AddedDay));
+        }
         void SetupWorkspace() {
+            SetupBoard();
             Label("VersionLabel").Text="当前版本    v"+Release.Version+"    ·    Windows x64";
             Btn("Updates").ToolTip="当前版本 v"+Release.Version+"，检查更新或前往 GitHub";
             Get<Grid>("Root").SizeChanged+=(s,e)=>{
                 bool narrow=e.NewSize.Width<1060,shortWindow=e.NewSize.Height<726;
                 win.Tag=shortWindow?"Short":"Regular";
-                Get<Border>("SearchPanel").Width=Math.Min(210,Math.Max(126,e.NewSize.Width-890));
+                Get<UniformGrid>("TabStrip").Tag=narrow?"Narrow":"Regular";
+                Get<Border>("SearchPanel").Width=narrow?166:220;
                 Show("SearchKey",!narrow && string.IsNullOrEmpty(Box("Search").Text));
-                ((RowDefinition)win.FindName("MastHeight")).Height=new GridLength(shortWindow?98:124);
-                var side=narrow?23:40;
-                Get<Grid>("Cockpit").Margin=new Thickness(side,shortWindow?15:24,side,0);
+                int side=narrow?20:40;
+                Get<DockPanel>("Cockpit").Margin=new Thickness(side,0,8,0);
                 Get<Grid>("Workspace").Margin=new Thickness(side,0,side,0);
+                Get<Grid>("Backdrop").Margin=new Thickness(Math.Round(e.NewSize.Width*.295),0,0,0);
+                Get<StackPanel>("Showcase").Width=Math.Min(720,e.NewSize.Width*.54);
+                Get<StackPanel>("Showcase").Margin=new Thickness(side,0,0,0);
+                Label("HeroTitle").FontSize=shortWindow?23:narrow?27:32;
+                Label("HeroTitle").MaxHeight=shortWindow?66:narrow?78:94;
                 Get<Viewbox>("EmptyArt").Height=shortWindow?68:94;
-                Get<Grid>("Graph").Width=narrow?161:205;
-                Get<Grid>("Graph").Height=narrow?42:53;
-                Btn("Import").Content=narrow?"TXT":"导入 TXT";
                 Btn("Start").Content=narrow?null:"全部开始";
                 Btn("PauseAll").Content=narrow?null:"全部暂停";
                 Btn("Retry").Content=e.NewSize.Width<1150?null:"重试失败";
+                Btn("Settings").Content=narrow?null:"设置";
+                Btn("OpenDir").Content=narrow?null:"打开目录";
+                Btn("ProxyGuide").Content=narrow?"代理教程":"代理设置与教程";
+                Show("Dir",e.NewSize.Width>1240);
+                Show("Graph",e.NewSize.Width>1120);
+                RefreshBoard();
             };
             List.SizeChanged+=(s,e)=>List.Tag=e.NewSize.Width<780?"Compact":"Wide";
             var search=Box("Search");
@@ -412,9 +541,9 @@ namespace Qingzhou {
                 Update();
                 if(!view.IsEmpty)List.ScrollIntoView(List.Items[0]);
             };
-            Click("ResetSearch",()=>{search.Clear();search.Focus();});
+            Click("ResetSearch",()=>FindTasks(false));
             Check("MarkAll").Click+=(s,e)=>MarkVisible(rows.Any(r=>Visible(r) && !r.Marked));
-            Click("Unmark",()=>{if(Chosen().Any())MarkVisible(false);else search.Clear();});
+            Click("Unmark",()=>{if(Chosen().Any()){selecting=false;MarkVisible(false);}else FindTasks(false);});
             Click("StartChosen",()=>{
                 var targets=ActionTargets().Where(r=>r.CanStart).ToArray();
                 if(targets.Length==0 || pausingAll || closing)return;
@@ -525,7 +654,7 @@ namespace Qingzhou {
                 Btn(id).IsEnabled=!Busy;
                 Btn(id).ToolTip=Busy?"请先暂停下载再修改设置":id=="Settings"?"下载设置":"更改保存位置";
             }
-            Btn("Start").IsEnabled=!pausingAll;
+            RefreshStart();
             Btn("PauseAll").IsEnabled=Busy && !pausingAll;
             if(detail!=null && Modal)UpdateDetail(detail);
         }
@@ -549,8 +678,10 @@ namespace Qingzhou {
             if(Modal) { if(e.Key==Key.Escape) {CloseModal();e.Handled=true;}return; }
             var search=Box("Search");
             if(e.Key==Key.Escape){
-                if(Chosen().Any())MarkVisible(false);
-                else if(search.Text.Length>0)search.Clear();
+                if(Chosen().Any()){selecting=false;MarkVisible(false);}
+                else if(Get<Border>("SearchPanel").IsVisible)FindTasks(false);
+                else if(Get<DockPanel>("InputRow").IsVisible)Compose(false);
+                else if(selecting){selecting=false;RefreshBoard();}
                 else return;
                 e.Handled=true;return;
             }
@@ -559,7 +690,8 @@ namespace Qingzhou {
                 e.Handled=true;return;
             }
             if(Keyboard.Modifiers!=ModifierKeys.Control)return;
-            if(e.Key==Key.F){search.Focus();search.SelectAll();e.Handled=true;return;}
+            if(e.Key==Key.F){FindTasks(true);e.Handled=true;return;}
+            if(e.Key==Key.N){Compose(true);e.Handled=true;return;}
             if(search.IsKeyboardFocusWithin && e.Key!=Key.O)return;
             if(!Input.IsKeyboardFocusWithin){
                 if(e.Key==Key.A){MarkVisible(true);e.Handled=true;return;}
@@ -603,6 +735,7 @@ namespace Qingzhou {
             var seen=new HashSet<string>(StringComparer.Ordinal);
             int count=0,dupes=0,moved=0,present=0,kept=0,problems=0;
             string issue=null;
+            Row firstAdded=null;
             foreach(string s in Links.Parse(text)) {
                 string key=History.Key(s);
                 if(!seen.Add(key)){dupes++;continue;}
@@ -633,18 +766,28 @@ namespace Qingzhou {
                 if(row!=null) {
                     if(row.Tab==4 || row.State=="待下载" && row.Data.AddedDay!=day) {
                         row.Data.AddedDay=day;row.Data.Folder=null;row.Set("待下载");count++;
+                        if(firstAdded==null)firstAdded=row;
                     }else dupes++;
                     continue;
                 }
-                rows.Add(new Row(new Job{Url=s,AddedDay=day,RetryUnverified=history.WasDeleted(s)}));count++;
+                row=new Row(new Job{Url=s,AddedDay=day,RetryUnverified=history.WasDeleted(s)});
+                rows.Add(row);count++;
+                if(firstAdded==null)firstAdded=row;
             }
             if(seen.Count==0) {
-                if(!silent){Tell("未识别到链接，请粘贴以 http:// 或 https:// 开头的网址",true);Input.Focus();}
+                if(!silent){Compose(true);Tell("未识别到链接，请粘贴以 http:// 或 https:// 开头的网址",true);}
                 return false;
             }
             if(count+moved+present>0) {
-                if(!silent){Box("Search").Clear();tabs[count>0?0:3].IsChecked=true;}
+                if(!silent){
+                    selecting=false;
+                    Box("Search").Clear();Show("SearchPanel",false);
+                    if(Input.Text==text || Input.Text.Length==0)Show("InputRow",false);
+                    tabs[count>0?0:3].IsChecked=true;
+                    if(firstAdded!=null){feature=firstAdded;cardPage=0;}
+                }
                 Update();SaveQueue();
+                if(!silent && firstAdded!=null && List.IsVisible)List.ScrollIntoView(firstAdded);
             }
             var notes=new List<string>();
             if(count>0) notes.Add("已加入 "+count+" 项"+(Busy?"，可单独开始":""));
@@ -699,10 +842,7 @@ namespace Qingzhou {
             }
             Option("任务详情","\uE946",()=>Details(r));
             Option("复制链接","\uE8C8",()=>CopyLink(r));
-            Option("打开所在目录","\uE838",()=>{
-                if(!string.IsNullOrEmpty(r.Data.FileName))Locate(r);
-                else OpenFolder(r.Data.Folder!=null?Files.Absolute(r.Data.Folder):config.Destination(r.Data.AddedDay));
-            });
+            Option("打开所在目录","\uE838",()=>OpenTaskFolder(r));
             menu.Items.Add(new Separator());
             Row[] selection=r.Marked?Chosen().ToArray():new[]{r};
             string suffix=selection.Length>1?"（"+selection.Length+" 项）":"";

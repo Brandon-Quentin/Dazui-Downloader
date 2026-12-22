@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:sys="clr-namespace:System;assembly=mscorlib" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:fx="urn:dazui" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-  Title="大嘴下载器" Width="1216" Height="824" MinWidth="902" MinHeight="628" Background="#FCFBF8"
+  Title="大嘴下载器" Width="1216" Height="824" MinWidth="902" MinHeight="628" Background="#101114"
   WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
   UseLayoutRounding="True" SnapsToDevicePixels="True" FontFamily="Microsoft YaHei UI" FontSize="14" Foreground="#191D1B"
   TextOptions.TextFormattingMode="Display" AllowDrop="True">
@@ -40,6 +40,32 @@
             <Trigger Property="Tag" Value="&#xE838;"><Setter TargetName="symbol" Property="Visibility" Value="Collapsed"/><Setter TargetName="folder" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="Tag" Value="&#xE768;"><Setter TargetName="symbol" Property="Visibility" Value="Collapsed"/><Setter TargetName="play" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="Name" Value="Act"><Setter TargetName="play" Property="Margin" Value="2,0,0,0"/></Trigger>
+            <Trigger Property="Name" Value="HeroAct">
+              <Setter TargetName="pause" Property="Width" Value="56"/><Setter TargetName="pause" Property="Height" Value="56"/>
+              <Setter TargetName="pause" Property="Margin" Value="0,0,9,0"/>
+              <Setter TargetName="plate" Property="CornerRadius" Value="31"/><Setter TargetName="shine" Property="CornerRadius" Value="31"/>
+              <Setter TargetName="play" Property="Height" Value="18"/><Setter TargetName="play" Property="Width" Value="16"/>
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="Name" Value="HeroAct"/><Condition Property="IsMouseOver" Value="True"/>
+              </MultiTrigger.Conditions>
+              <Setter TargetName="plate" Property="Background" Value="#DDF9AB"/>
+            </MultiTrigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="Name" Value="HeroAct"/><Condition SourceName="pause" Property="Playing" Value="True"/>
+              </MultiTrigger.Conditions>
+              <Setter TargetName="plate" Property="Background" Value="#FFE6BA"/>
+            </MultiTrigger>
+            <Trigger Property="Name" Value="CardAct">
+              <Setter TargetName="pause" Property="Width" Value="42"/><Setter TargetName="pause" Property="Height" Value="42"/>
+              <Setter TargetName="pause" Property="Margin" Value="0"/><Setter TargetName="play" Property="Margin" Value="3,0,0,0"/>
+              <Setter TargetName="plate" Property="CornerRadius" Value="25"/><Setter TargetName="shine" Property="CornerRadius" Value="25"/>
+            </Trigger>
+            <Trigger Property="Name" Value="Paste">
+              <Setter TargetName="plate" Property="CornerRadius" Value="20"/><Setter TargetName="shine" Property="CornerRadius" Value="20"/>
+            </Trigger>
             <DataTrigger Binding="{Binding Playing,ElementName=pause}" Value="True">
               <Setter TargetName="pause" Property="Visibility" Value="Visible"/>
             </DataTrigger>
@@ -89,7 +115,7 @@
       <Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/><Setter Property="Padding" Value="0"/>
     </Style>
     <Style x:Key="Caption" TargetType="Button" BasedOn="{StaticResource Small}">
-      <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#343431"/>
+      <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#ECECF2"/>
     </Style>
     <Style x:Key="RouteCard" TargetType="Border">
       <Setter Property="CornerRadius" Value="8"/><Setter Property="BorderThickness" Value="1"/>
@@ -121,22 +147,29 @@
     </Style>
     <Style x:Key="Nav" TargetType="RadioButton">
       <Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="14"/>
-      <Setter Property="Foreground" Value="#706D65"/>
+      <Setter Property="Foreground" Value="#DADDE5"/>
       <Setter Property="Template"><Setter.Value>
         <ControlTemplate TargetType="RadioButton">
           <Border Name="tile" Background="Transparent" CornerRadius="11" Padding="2,0" Margin="1,0">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
               <ContentPresenter VerticalAlignment="Center"/>
-              <TextBlock Name="count" Text="{Binding}" FontFamily="Segoe UI Semibold" FontSize="12" Foreground="#827F77" Margin="6,1,0,0" VerticalAlignment="Center"/>
+              <TextBlock Name="count" Text="{Binding}" FontFamily="Segoe UI Semibold" FontSize="12" Foreground="#B9BBC0" Margin="6,1,0,0" VerticalAlignment="Center"/>
             </StackPanel>
           </Border>
           <ControlTemplate.Triggers>
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding Tag,RelativeSource={RelativeSource AncestorType=UniformGrid}}" Value="Narrow"/>
+                <Condition Binding="{Binding IsChecked,RelativeSource={RelativeSource TemplatedParent}}" Value="False"/>
+              </MultiDataTrigger.Conditions>
+              <Setter TargetName="count" Property="Visibility" Value="Collapsed"/>
+            </MultiDataTrigger>
             <DataTrigger Binding="{Binding}" Value="0"><Setter TargetName="count" Property="Visibility" Value="Collapsed"/></DataTrigger>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="Background" Value="#110A241C"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="tile" Property="Background" Value="#24259365"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="Background" Value="#19FFFFFF"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="tile" Property="Background" Value="#37FFFFFF"/></Trigger>
             <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="count" Property="Foreground" Value="#BD482F"/>
-              <Setter Property="Foreground" Value="#24231E"/><Setter Property="FontWeight" Value="SemiBold"/>
+              <Setter TargetName="count" Property="Foreground" Value="#C8F379"/>
+              <Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -146,14 +179,14 @@
       <Setter Property="Cursor" Value="Hand"/><Setter Property="Width" Value="32"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
         <Grid Background="Transparent">
-          <Border Name="square" Background="White" BorderThickness="1" BorderBrush="#BFCAC3" Width="16" Height="16" HorizontalAlignment="Left" CornerRadius="4">
+          <Border Name="square" Background="#232429" BorderThickness="1" BorderBrush="#737680" Width="16" Height="16" HorizontalAlignment="Left" CornerRadius="4">
             <Path Name="tick" Stroke="#FFFFFF" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" StrokeThickness="1.8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
         </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="square" Property="BorderBrush" Value="#608C32"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="square" Property="BorderBrush" Value="#BCE878"/></Trigger>
           <Trigger Property="IsChecked" Value="True">
-            <Setter TargetName="square" Property="Background" Value="#3D4A40"/><Setter TargetName="square" Property="BorderBrush" Value="#3D4A40"/>
+            <Setter TargetName="square" Property="Background" Value="#49723C"/><Setter TargetName="square" Property="BorderBrush" Value="#49723C"/>
             <Setter TargetName="tick" Property="Data" Value="M0 4 L3 7 L9 0"/>
           </Trigger>
           <Trigger Property="IsChecked" Value="{x:Null}"><Setter TargetName="tick" Property="Data" Value="M0 0 H8"/></Trigger>
@@ -283,130 +316,142 @@
           </ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter>
       </Style>
+    <Style x:Key="Night" TargetType="Button" BasedOn="{StaticResource Quiet}">
+      <Setter Property="Foreground" Value="#DDDFE6"/>
+    </Style>
+    <Style x:Key="NightIcon" TargetType="Button" BasedOn="{StaticResource Small}">
+      <Setter Property="Foreground" Value="#ECEEF1"/>
+    </Style>
+    <DataTemplate x:Key="MovieCard">
+      <Grid Margin="11,2,11,0">
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="36"/><RowDefinition Height="27"/></Grid.RowDefinitions>
+        <Border Background="#212327" CornerRadius="13">
+          <Grid>
+            <TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" FontSize="36" Foreground="#777B84" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <fx:Artwork Source="{Binding CoverImage}" CornerRadius="13" Cursor="Hand" RenderOptions.BitmapScalingMode="HighQuality" ToolTipService.InitialShowDelay="360">
+                        <Border.ToolTip>
+                          <ToolTip Placement="Top" HorizontalOffset="10" HasDropShadow="False" IsHitTestVisible="False">
+                            <ToolTip.Template>
+                              <ControlTemplate TargetType="ToolTip">
+                                <Border CornerRadius="13" Padding="3" Background="#102B23" BorderBrush="#486259" BorderThickness="1">
+                                  <fx:CoverPreview CornerRadius="9" RenderOptions.BitmapScalingMode="HighQuality"
+                                      DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource TemplatedParent}}"/>
+                                </Border>
+                              </ControlTemplate>
+                            </ToolTip.Template>
+                          </ToolTip>
+                        </Border.ToolTip>
+            </fx:Artwork>
+            <Border CornerRadius="13" IsHitTestVisible="False">
+              <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="Transparent" Offset=".34"/><GradientStop Color="#BD000000" Offset="1"/>
+              </LinearGradientBrush></Border.Background>
+            </Border>
+            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="11" Background="#D2121317" CornerRadius="7" Padding="11,5">
+              <TextBlock Text="{Binding State}" FontSize="12" FontWeight="SemiBold" Foreground="{Binding Ink}"/>
+            </Border>
+            <Grid Margin="15,0,12,10" VerticalAlignment="Bottom">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="60"/></Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Bottom" Margin="0,0,3,6">
+                <TextBlock Text="{Binding Percent}" FontFamily="Segoe UI Semibold" FontSize="15" Foreground="White" Margin="0,0,0,7"/>
+                <ProgressBar Height="4" Maximum="1" Value="{Binding Fraction,Mode=OneWay}" Background="#6BFFFFFF" Foreground="{Binding Bar}">
+                  <ProgressBar.Template>
+                    <ControlTemplate TargetType="ProgressBar"><Grid>
+                      <Border Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="2"/>
+                      <Border Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="2"/>
+                    </Grid></ControlTemplate>
+                  </ProgressBar.Template>
+                </ProgressBar>
+              </StackPanel>
+              <Button Name="CardAct" Grid.Column="1" Width="50" Height="50" Foreground="#101114" Padding="0" Background="#F6FFFFFF"
+                      HorizontalAlignment="Right" Tag="{Binding Icon}" IsEnabled="{Binding ActionEnabled}" AutomationProperties.Name="{Binding ActionText}" ToolTip="{Binding Tip}"/>
+            </Grid>
+          </Grid>
+        </Border>
+        <DockPanel Grid.Row="1">
+          <Button Name="CardMore" AutomationProperties.Name="更多操作" Style="{StaticResource NightIcon}" DockPanel.Dock="Right" Tag="&#xE712;" ToolTip="更多操作"/>
+          <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="#F7F7F8" ToolTip="{Binding Name}" Cursor="Hand"/>
+        </DockPanel>
+        <DockPanel Grid.Row="2">
+          <TextBlock DockPanel.Dock="Right" Text="{Binding SpeedShort}" Foreground="#C0C3C9" FontSize="13" MaxWidth="112" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Speed}"/>
+          <TextBlock Text="{Binding Sub}" FontSize="13" Foreground="#B1B3BC" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+      </Grid>
+    </DataTemplate>
   </Window.Resources>
-  <Grid Name="Root" Background="#FCFBF8" ClipToBounds="True">
-    <Grid.RowDefinitions><RowDefinition Name="MastHeight" Height="126"/><RowDefinition/></Grid.RowDefinitions>
+  <Grid Name="Root" Background="#101114" ClipToBounds="True">
+    <Grid.RowDefinitions><RowDefinition Name="MastHeight" Height="380"/><RowDefinition/></Grid.RowDefinitions>
     <Grid Name="Mast">
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-
-          <Button Name="NewVersion" Visibility="Collapsed" Margin="0,1,12,0" Height="29" Padding="11,0" Tag="&#xE895;" FontSize="13" FontWeight="SemiBold"
-                  Background="#F8D9C8" Foreground="#17321C" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-          <Button Name="Settings" ToolTipService.ShowOnDisabled="True" Tag="&#xE713;" Content="设置" Foreground="#55524E" FontSize="13" Padding="10,0" ToolTip="下载设置"/>
-          <Button Name="Updates" HorizontalAlignment="Right" Tag="&#xE895;" Content="检查更新" FontSize="13" Foreground="#55524E" Padding="10,0" ToolTip="检查新版本或前往 GitHub"/>
+      <Grid Name="Feature" Visibility="Collapsed" ClipToBounds="True">
+        <Grid Name="Backdrop" Margin="325,0,0,0">
+          <Grid.Background>
+            <RadialGradientBrush Center=".78,.36" GradientOrigin=".78,.36" RadiusX=".63" RadiusY=".9">
+              <GradientStop Color="#415649"/><GradientStop Color="#222C32" Offset=".55"/><GradientStop Color="#101114" Offset="1"/>
+            </RadialGradientBrush>
+          </Grid.Background>
+          <fx:Artwork Source="{Binding CoverImage}" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <Rectangle>
+            <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+              <GradientStop Color="#101114"/><GradientStop Color="#F5101114" Offset=".26"/>
+              <GradientStop Color="#CF101114" Offset=".42"/><GradientStop Color="#00101114" Offset=".59"/>
+            </LinearGradientBrush></Rectangle.Fill>
+          </Rectangle>
+          <Rectangle>
+            <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#E8101114"/><GradientStop Color="#0B101114" Offset=".32"/>
+              <GradientStop Color="#40101114" Offset=".66"/><GradientStop Color="#101114" Offset="1"/>
+            </LinearGradientBrush></Rectangle.Fill>
+          </Rectangle>
+        </Grid>
+        <Grid Margin="0,76,0,0">
+          <Viewbox HorizontalAlignment="Left" StretchDirection="DownOnly" Margin="0,2,0,3">
+          <StackPanel Name="Showcase" HorizontalAlignment="Left" VerticalAlignment="Center" Width="600" Margin="42,0,0,0">
+            <StackPanel Orientation="Horizontal" Margin="1,0,0,9">
+              <Ellipse Width="8" Height="8" Fill="{Binding Ink}" Margin="0,0,9,0"/>
+              <TextBlock Text="{Binding State}" Foreground="{Binding Ink}" FontWeight="SemiBold"/>
+              <TextBlock Text="{Binding Sub}" Foreground="#E0E1E6" Margin="18,0,0,0" MaxWidth="350" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <TextBlock Name="HeroTitle" Text="{Binding Name}" Foreground="White" FontSize="32" TextWrapping="Wrap" MaxHeight="92"
+                       TextTrimming="CharacterEllipsis" Cursor="Hand" ToolTip="{Binding Name}" FontWeight="Bold"/>
+            <DockPanel Margin="0,10,24,0">
+              <TextBlock DockPanel.Dock="Right" Text="{Binding Percent}" Foreground="{Binding Ink}" FontSize="17"
+                         FontFamily="Segoe UI Semibold" Margin="18,0,0,-5" VerticalAlignment="Bottom"/>
+              <fx:ProgressStrip Height="32" Fraction="{Binding Fraction}" Ink="{Binding Bar}" State="{Binding State}"/>
+            </DockPanel>
+            <TextBlock Name="HeroSpeed" Text="{Binding Speed}" Foreground="#E0E2E6" FontSize="14" Margin="0,9,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Speed}"/>
+            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+              <Button Name="HeroAct" Content="{Binding ActionText}" Tag="{Binding Icon}" ToolTip="{Binding Tip}" IsEnabled="{Binding ActionEnabled}"
+                      Foreground="#121315" FontSize="16" FontWeight="Bold" Background="#FAFAFC" MinWidth="144" Height="62" Padding="17,0,23,0"/>
+              <Button Name="HeroFolder" AutomationProperties.Name="打开所在目录" Width="46" Height="46" Style="{StaticResource NightIcon}" Tag="&#xE838;" Margin="16,0,8,0" Background="#32FFFFFF" ToolTip="打开所在目录"/>
+              <Button Name="HeroMore" AutomationProperties.Name="更多操作" Width="46" Height="46" Style="{StaticResource NightIcon}" Tag="&#xE712;" Background="#32FFFFFF" ToolTip="更多操作"/>
+            </StackPanel>
+          </StackPanel>
+          </Viewbox>
+        </Grid>
+      </Grid>
+      <DockPanel Name="Cockpit" Margin="32,0,12,0" Height="74" VerticalAlignment="Top">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" IsHitTestVisible="False">
+          <Image Name="Brand" Width="48" Height="48" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <StackPanel VerticalAlignment="Center" Margin="10,0,12,0">
+            <TextBlock Text="大嘴下载器" FontSize="18" Foreground="#FAFAFA" FontWeight="Bold"/>
+            <TextBlock Text="遥 遥 领 先" FontSize="12" Margin="1,1,0,0" Foreground="#C8F379" FontWeight="SemiBold"/>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+          <Button Name="Find" AutomationProperties.Name="搜索任务" Style="{StaticResource NightIcon}" Tag="&#xE721;" ToolTip="搜索任务  Ctrl+F" Margin="4,0"/>
+          <Button Name="Paste" Content="粘贴链接" Tag="&#xE77F;" Height="40" Foreground="#15200D" FontWeight="Bold" Background="#C8F379" Padding="16,0" ToolTip="读取剪贴板并加入队列 · 多条链接先预览  Ctrl+V"/>
+          <Button Name="Compose" AutomationProperties.Name="新建下载" Style="{StaticResource NightIcon}" Width="38" Height="38" Background="#33FFFFFF" Tag="&#xE710;" ToolTip="手动输入链接或导入 TXT  Ctrl+N" Margin="7,0,12,0"/>
             <Border Width="1" Height="14" Background="#D5D3CD" Margin="8,0"/>
           <Button Name="Minimize" Style="{StaticResource Caption}" Tag="&#xE921;" ToolTip="最小化"/>
           <Button Name="Maximize" Style="{StaticResource Caption}" Tag="&#xE922;" ToolTip="最大化 / 还原"/>
           <Button Name="Exit" Style="{StaticResource Caption}" Tag="&#xE8BB;" ToolTip="关闭"/>
-          </StackPanel>
-      <Grid Name="Cockpit" Margin="40,26,40,0">
-        <Viewbox Name="Signature" HorizontalAlignment="Left" VerticalAlignment="Center" StretchDirection="DownOnly" IsHitTestVisible="False">
-          <StackPanel Orientation="Horizontal" Height="76" TextOptions.TextFormattingMode="Ideal">
-            <Grid Width="64" Height="64">
-              <Image Name="Brand" RenderOptions.BitmapScalingMode="HighQuality">
-              <Image.Clip><EllipseGeometry Center="32,32" RadiusX="32" RadiusY="32"/></Image.Clip>
-              </Image>
-              <Ellipse Fill="#21C3966B"/>
-            </Grid>
-            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontFamily="KaiTi, SimSun, Microsoft YaHei UI"
-                       FontWeight="Bold" Foreground="#22211F" FontSize="47">大嘴<Run FontSize="32" Text="下载器"/></TextBlock>
-            <Border CornerRadius="4" Background="#BF422C" Margin="11,6,0,0" Width="38" Height="38" VerticalAlignment="Center" RenderTransformOrigin=".5,.5">
-              <Border.RenderTransform><RotateTransform Angle="-4"/></Border.RenderTransform>
-              <TextBlock FontFamily="KaiTi, SimSun" FontSize="16" FontWeight="Bold" TextAlignment="Center" LineHeight="15" LineStackingStrategy="BlockLineHeight"
-                         VerticalAlignment="Center" Foreground="#FFFAF2" Text="遥遥&#10;领先" AutomationProperties.Name="遥遥领先"/>
-            </Border>
-          </StackPanel>
-        </Viewbox>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,14,0,0">
-          <Grid Name="Graph" Width="205" Height="53" Margin="0,0,20,0" ClipToBounds="True" ToolTip="近期下载速度">
-            <Viewbox Stretch="Uniform" HorizontalAlignment="Right">
-              <Canvas Width="205" Height="53">
-                <Ellipse Width="14" Height="14" Canvas.Left="141" Canvas.Top="3" Fill="#D45337"/>
-                <Path Fill="#E6E6E0" Data="M0 50 Q15 49 33 39 L40 40 L60 31 L67 32 L93 19 L99 22 L105 20 L128 31 L146 25 L164 33 L176 32 L205 50Z"/>
-                <Path Fill="#D3D6D0" Data="M14 50 L50 41 L59 43 L69 37 L80 38 L130 24 L152 34 L165 33 Q188 46 205 49Z"/>
-                <Path Stroke="#44453E" StrokeThickness="1" Data="M56 16 Q60 16 62 19 Q64 15 68 15 M45 21 Q48 21 49 23 Q50 20 53 20"/>
-              </Canvas>
-            </Viewbox>
-            <Viewbox Stretch="Fill" Margin="0,20,0,3">
-              <Viewbox.OpacityMask>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                  <GradientStop Color="Transparent"/><GradientStop Color="White" Offset=".16"/>
-                  <GradientStop Color="White" Offset=".86"/><GradientStop Color="Transparent" Offset="1"/>
-                </LinearGradientBrush>
-              </Viewbox.OpacityMask>
-              <Canvas Width="150" Height="44">
-                <Polygon Name="AreaPlot"><Polygon.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                  <GradientStop Color="#AA424940"/><GradientStop Color="#14424940" Offset="1"/>
-                </LinearGradientBrush></Polygon.Fill></Polygon>
-                <Polyline Name="RatePlot" Stroke="#424641" StrokeThickness="1.2" StrokeLineJoin="Round"/>
-              </Canvas>
-            </Viewbox>
-          </Grid>
-          <StackPanel VerticalAlignment="Center" MinWidth="112">
-            <TextBlock Text="总下载速度" Foreground="#746F65" FontSize="12" HorizontalAlignment="Right"/>
-            <TextBlock Name="TotalRate" FontFamily="Segoe UI Semibold" FontSize="22" Foreground="#292A26" Typography.NumeralAlignment="Tabular" TextAlignment="Right"/>
-          </StackPanel>
         </StackPanel>
-      </Grid>
-    </Grid>
-    <Border Name="Sheet" Grid.Row="1">
-      <Grid Name="Workspace" Margin="40,0">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/><RowDefinition Height="60"/><RowDefinition/><RowDefinition Height="43"/><RowDefinition Height="39"/>
-        </Grid.RowDefinitions>
-        <DockPanel Name="InputRow" Margin="0,5,0,10">
-          <Grid>
-            <Border Name="FocusLine" BorderBrush="#D7C0A8" CornerRadius="15" BorderThickness="1" Opacity="0" Margin="-3" IsHitTestVisible="False"/>
-        <Border Name="EntryCard" Height="58" Background="#F0EFEA" BorderThickness="1" CornerRadius="13">
-          <Border.Style><Style TargetType="Border"><Setter Property="BorderBrush" Value="#E9E7DF"/><Style.Triggers>
-            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#B2ABA1"/></Trigger>
-          </Style.Triggers></Style></Border.Style>
-          <DockPanel LastChildFill="True" Margin="16,0,7,0">
-            <Path Stroke="#58574F" StrokeThickness="2.25" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Height="18" Width="18" Stretch="Uniform" VerticalAlignment="Center" Data="M10,7 L14,3 A5.8,5.8 0 0 1 22,11 L18,15 M15,18 L11,22 A5.8,5.8 0 0 1 3,14 L7,10 M8,17 L17,8"/>
-            <Button Name="Add" DockPanel.Dock="Right" Content="加入队列" Tag="&#xE710;" FontWeight="Bold" Height="42" Padding="15,0" Background="#292A26" Foreground="#FFFDF9" Margin="10,0,0,0" ToolTip="加入队列  Enter / Ctrl+Enter"/>
-            <Button Name="Options" DockPanel.Dock="Right" Height="34" FontSize="13" Padding="12,0" Tag="&#xE9E9;" Margin="8,0,0,0"
-                    Content="下载参数  ·  自动" Foreground="#54554C"
-                    ToolTip="默认下载参数 · 画质、格式、音轨、字幕和传输"/>
-            <Button Name="Import" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="&#xE8E5;" Content="导入 TXT" Foreground="#54554C" ToolTip="选择一个或多个文件  Ctrl+O"/>
-            <Button Name="Paste" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="&#xE77F;" Content="粘贴" Foreground="#54554C" ToolTip="从剪贴板直接加入队列"/>
-            <Border DockPanel.Dock="Right" Width="1" Height="19" Margin="13,0,11,0" Background="#D3D2C9"/>
-            <Button Name="ClearInput" DockPanel.Dock="Right" Tag="&#xE711;" ToolTip="清空输入框" Visibility="Collapsed" Style="{StaticResource Small}" Foreground="#65625C"/>
-            <Grid Margin="12,5,0,5">
-              <TextBox Name="Input" Padding="0,2" Background="Transparent" Foreground="#22231E" CaretBrush="#44413B" BorderThickness="0" VerticalContentAlignment="Center" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" MaxLength="2000000" SpellCheck.IsEnabled="False"/>
-              <TextBlock Name="Hint" VerticalAlignment="Center" Foreground="#76766D" IsHitTestVisible="False" Text="粘贴视频链接，或拖入 TXT 文件" TextTrimming="CharacterEllipsis"/>
-            </Grid>
-          </DockPanel>
-        </Border>
-          </Grid>
-        </DockPanel>
-        <DockPanel Grid.Row="1">
-              <CheckBox Name="MarkAll" Style="{StaticResource Mark}" ToolTip="勾选当前可见的全部任务"/>
-        <Border Name="SearchPanel" Margin="10,0,0,0" Height="36" Width="240" CornerRadius="11" HorizontalAlignment="Right" Background="Transparent" BorderThickness="1" BorderBrush="#DDDBD2" DockPanel.Dock="Right">
-          <DockPanel>
-            <Path Data="M7 1 A6 6 0 1 1 6.99 1 Z M11.5 11.5 L16 16" Stroke="#718276" StrokeThickness="1.6" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="12,0,8,0"/>
-            <TextBlock Name="SearchKey" DockPanel.Dock="Right" Foreground="#7B897E" FontFamily="Segoe UI" FontSize="12" VerticalAlignment="Center" Text="Ctrl + F" Margin="6,0,11,0"/>
-            <Button Name="ResetSearch" DockPanel.Dock="Right" Style="{StaticResource Small}" Tag="&#xE711;" FontSize="11" ToolTip="清空搜索  Esc" Visibility="Collapsed"/>
-            <Grid>
-              <TextBox Name="Search" Background="Transparent" Padding="0" FontSize="13" BorderThickness="0" MaxLength="1024" ToolTip="按标题、域名、链接或八位日期搜索"/>
-              <TextBlock Name="SearchHint" Text="搜索任务" FontSize="13" Foreground="#75837B" VerticalAlignment="Center" IsHitTestVisible="False"/>
-            </Grid>
-          </DockPanel>
-        </Border>
-          <Grid>
-            <DockPanel>
-              <StackPanel Name="NormalTools" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button Name="Start" AutomationProperties.Name="全部开始" Height="36" Style="{StaticResource Quiet}" Tag="&#xE768;" Content="全部开始" ToolTip="全部开始 · 继续所有已暂停的任务"/>
-          <Button Name="PauseAll" AutomationProperties.Name="全部暂停" Height="36" Style="{StaticResource Quiet}" Content="全部暂停" Tag="&#xE769;" ToolTip="全部暂停 · 保留已下载的分片"/>
-              <Button Name="RefreshPosters" Content="更新封面" Tag="&#xE72C;" Style="{StaticResource Quiet}" ToolTip="联网获取所有已完成 Pornhub 视频的原站封面，不重新下载视频。也可选中任务后右键更新。"/>
-              <Button Name="Clear" Content="清除已完成" Tag="&#xE74D;" Style="{StaticResource Quiet}" ToolTip="清除已完成任务，保留文件和下载历史"/>
-              <Button Name="Orphans" AutomationProperties.Name="清理残留" Tag="&#xE75C;" Style="{StaticResource Quiet}" ToolTip="清理残留 · 检查已移出列表的任务留下的下载分片"/>
-              <Button Name="Retry" AutomationProperties.Name="重试失败" Content="重试失败" Tag="&#xE72C;" Style="{StaticResource Quiet}" ToolTip="重试全部失败任务"/>
-              </StackPanel>
-          <Grid Name="Filters" Height="44" MaxWidth="580" HorizontalAlignment="Stretch">
-            <Border Name="ActiveMark" HorizontalAlignment="Left" Width="1" Background="#BE482F" CornerRadius="1" VerticalAlignment="Bottom" Height="2" IsHitTestVisible="False">
+          <Grid Name="Filters" Height="44" shell:WindowChrome.IsHitTestVisibleInChrome="True" MaxWidth="580" HorizontalAlignment="Stretch">
+            <Border Name="ActiveMark" HorizontalAlignment="Left" Width="1" Background="#C8F379" CornerRadius="1" VerticalAlignment="Bottom" Height="2" IsHitTestVisible="False">
               <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
             </Border>
             <UniformGrid Columns="6" Name="TabStrip">
-          <RadioButton Name="All" Style="{StaticResource Nav}" Content="全部任务" ToolTip="待下载、下载中、已暂停和失败的任务" IsChecked="True"/>
+          <RadioButton Name="All" Style="{StaticResource Nav}" Content="队列" ToolTip="待下载、下载中、已暂停和失败的任务" IsChecked="True"/>
           <RadioButton Name="Running" Style="{StaticResource Nav}" Content="下载中"/>
           <RadioButton Name="Waiting" Style="{StaticResource Nav}" Content="待下载"/>
           <RadioButton Name="Paused" Style="{StaticResource Nav}" Content="已暂停"/>
@@ -414,22 +459,83 @@
           <RadioButton Name="Error" Style="{StaticResource Nav}" Content="失败"/>
             </UniformGrid>
           </Grid>
-            </DockPanel>
+      </DockPanel>
+    </Grid>
+    <Border Name="Sheet" Grid.Row="1">
+      <Grid Name="Workspace" Margin="40,0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="48"/><RowDefinition Height="35"/>
+        </Grid.RowDefinitions>
+        <Grid>
+        <DockPanel Name="InputRow" Visibility="Collapsed" Margin="0,5,0,10">
+          <Grid>
+            <Border Name="FocusLine" BorderBrush="#4A533F" CornerRadius="15" BorderThickness="1" Opacity="0" Margin="-3" IsHitTestVisible="False"/>
+        <Border Name="EntryCard" Height="58" Background="#1E2025" BorderThickness="1" CornerRadius="13">
+          <Border.Style><Style TargetType="Border"><Setter Property="BorderBrush" Value="#35363F"/><Style.Triggers>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#C8F379"/></Trigger>
+          </Style.Triggers></Style></Border.Style>
+          <DockPanel LastChildFill="True" Margin="16,0,7,0">
+            <Path Stroke="#C8F379" StrokeThickness="2.25" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Height="18" Width="18" Stretch="Uniform" VerticalAlignment="Center" Data="M10,7 L14,3 A5.8,5.8 0 0 1 22,11 L18,15 M15,18 L11,22 A5.8,5.8 0 0 1 3,14 L7,10 M8,17 L17,8"/>
+            <Button Name="CloseInput" DockPanel.Dock="Right" Tag="&#xE70E;" ToolTip="收起输入框  Esc" Style="{StaticResource NightIcon}"/>
+            <Button Name="Add" DockPanel.Dock="Right" Content="加入队列" Tag="&#xE710;" FontWeight="Bold" Height="42" Padding="15,0" Background="#C8F379" Foreground="#16200B" Margin="10,0,0,0" ToolTip="加入队列  Enter / Ctrl+Enter"/>
+            <Button Name="Import" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="&#xE8E5;" Content="导入 TXT" Foreground="#E5E7EB" ToolTip="选择一个或多个文件  Ctrl+O"/>
+            <Border DockPanel.Dock="Right" Width="1" Height="19" Margin="13,0,11,0" Background="#484B52"/>
+            <Button Name="ClearInput" DockPanel.Dock="Right" Tag="&#xE711;" ToolTip="清空输入框" Visibility="Collapsed" Style="{StaticResource Small}" Foreground="#BFC1C8"/>
+            <Grid Margin="12,5,0,5">
+              <TextBox Name="Input" Padding="0,2" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0" VerticalContentAlignment="Center" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" MaxLength="2000000" SpellCheck.IsEnabled="False"/>
+              <TextBlock Name="Hint" VerticalAlignment="Center" Foreground="#ABAEB7" IsHitTestVisible="False" Text="粘贴视频链接，或拖入 TXT 文件" TextTrimming="CharacterEllipsis"/>
+            </Grid>
+          </DockPanel>
+        </Border>
           </Grid>
         </DockPanel>
-        <DockPanel Grid.Row="2">
-            <DockPanel Name="BulkTools" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,8" LastChildFill="False">
-              <TextBlock Name="SelectedCount" FontSize="13" FontWeight="Bold" Foreground="#175844" VerticalAlignment="Center" Margin="0,0,16,0"/>
-              <Button Name="StartChosen" Height="39" Content="开始" Tag="&#xE768;" Style="{StaticResource Accent}" ToolTip="开始、继续或重试所选任务，未勾选时处理搜索结果"/>
-              <Button Name="PauseChosen" Height="39" Content="暂停" Tag="&#xE769;" BorderBrush="#D4DED9" Margin="8,0" ToolTip="暂停所选任务，未勾选时暂停搜索结果中的任务"/>
-              <Button Name="Unmark" DockPanel.Dock="Right" Content="取消选择" Style="{StaticResource Quiet}" ToolTip="取消选择  Esc"/>
-              <Button Name="DeleteChosen" DockPanel.Dock="Right" Tag="&#xE74D;" Content="删除" Foreground="#A83332" Background="#FFF1ED" Style="{StaticResource Quiet}" Margin="4,0" ToolTip="仅移出列表，或同时删除勾选任务的本地文件"/>
-              <Button Name="CopyChosen" DockPanel.Dock="Right" Tag="&#xE8C8;" Content="复制链接" Style="{StaticResource Quiet}"/>
+        </Grid>
+        <DockPanel Grid.Row="1" Height="56">
+        <Border Name="SearchPanel" Margin="10,0,0,0" Height="36" Width="210" Visibility="Collapsed" CornerRadius="11" HorizontalAlignment="Right" Background="Transparent" BorderThickness="1" BorderBrush="#414249" DockPanel.Dock="Right">
+          <DockPanel>
+            <Path Data="M7 1 A6 6 0 1 1 6.99 1 Z M11.5 11.5 L16 16" Stroke="#C4C6CD" StrokeThickness="1.6" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="12,0,8,0"/>
+            <TextBlock Name="SearchKey" DockPanel.Dock="Right" Foreground="#B1B5C0" FontFamily="Segoe UI" FontSize="12" VerticalAlignment="Center" Text="Ctrl + F" Margin="6,0,11,0"/>
+            <Button Name="ResetSearch" DockPanel.Dock="Right" Style="{StaticResource NightIcon}" Tag="&#xE711;" FontSize="11" ToolTip="清空搜索  Esc" Visibility="Collapsed"/>
+            <Grid>
+              <TextBox Name="Search" Foreground="White" CaretBrush="White" Background="Transparent" Padding="0" FontSize="13" BorderThickness="0" MaxLength="1024" ToolTip="按标题、域名、链接或八位日期搜索"/>
+              <TextBlock Name="SearchHint" Text="搜索任务" FontSize="13" Foreground="#B1B3BC" VerticalAlignment="Center" IsHitTestVisible="False"/>
+            </Grid>
+          </DockPanel>
+        </Border>
+          <CheckBox Name="MarkAll" Style="{StaticResource Mark}" Visibility="Collapsed" ToolTip="全选当前分类或搜索结果"/>
+            <DockPanel Name="BulkTools" DockPanel.Dock="Right" Visibility="Collapsed" Margin="0,0,0,8" LastChildFill="False">
+              <TextBlock Name="SelectedCount" FontSize="13" FontWeight="Bold" Foreground="#C8F379" VerticalAlignment="Center" Margin="0,0,16,0"/>
+              <Button Name="StartChosen" Background="#C8F379" Foreground="#132104" Height="39" Content="开始" Tag="&#xE768;" Style="{StaticResource Accent}" ToolTip="开始、继续或重试所选任务，未勾选时处理搜索结果"/>
+              <Button Name="PauseChosen" Foreground="White" Height="39" Content="暂停" Tag="&#xE769;" BorderBrush="#434750" Margin="8,0" ToolTip="暂停所选任务，未勾选时暂停搜索结果中的任务"/>
+              <Button Name="Unmark" DockPanel.Dock="Right" Content="取消选择" Style="{StaticResource Night}" ToolTip="取消选择  Esc"/>
+              <Button Name="DeleteChosen" DockPanel.Dock="Right" Tag="&#xE74D;" Content="删除" Foreground="#FFB4AE" Background="#442423" Style="{StaticResource Night}" Margin="4,0" ToolTip="仅移出列表，或同时删除勾选任务的本地文件"/>
+              <Button Name="CopyChosen" DockPanel.Dock="Right" Tag="&#xE8C8;" Content="复制链接" Style="{StaticResource Night}"/>
             </DockPanel>
-        <Border Name="Tray" BorderThickness="0,1" BorderBrush="#DAD8CE" Padding="0,3">
+          <StackPanel Name="NormalTools" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+            <Button Name="ViewMode" Tag="&#xE8FD;" Style="{StaticResource Night}" ToolTip="切换封面与列表视图"/>
+            <Button Name="SelectMode" Tag="&#xE762;" Content="多选" Style="{StaticResource Night}" ToolTip="勾选任务以批量处理，Ctrl+A 全选"/>
+          <Button Name="Start" AutomationProperties.Name="全部开始" Height="40" Style="{StaticResource Night}" Tag="&#xE768;" Content="全部开始" ToolTip="全部开始 · 继续所有已暂停的任务"/>
+          <Button Name="PauseAll" AutomationProperties.Name="全部暂停" Height="40" Style="{StaticResource Night}" Content="全部暂停" Tag="&#xE769;" ToolTip="全部暂停 · 保留已下载的分片"/>
+              <Button Name="RefreshPosters" Content="更新封面" Tag="&#xE72C;" Style="{StaticResource Night}" ToolTip="联网获取所有已完成 Pornhub 视频的原站封面，不重新下载视频。也可选中任务后右键更新。"/>
+              <Button Name="Clear" Content="清除已完成" Tag="&#xE74D;" Style="{StaticResource Night}" ToolTip="清除已完成任务，保留文件和下载历史"/>
+              <Button Name="Orphans" AutomationProperties.Name="清理残留" Tag="&#xE75C;" Style="{StaticResource Night}" ToolTip="清理残留 · 检查已移出列表的任务留下的下载分片"/>
+              <Button Name="Retry" AutomationProperties.Name="重试失败" Content="重试失败" Tag="&#xE72C;" Style="{StaticResource Night}" ToolTip="重试全部失败任务"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Name="Section" FontWeight="SemiBold" FontSize="21" Foreground="#F1F1F4" VerticalAlignment="Center"/>
+            <TextBlock Name="Count" FontSize="18" FontFamily="Segoe UI Semibold" Foreground="#A4A5AC" Margin="12,0,10,0" VerticalAlignment="Center"/>
+            <StackPanel Name="Pager" Orientation="Horizontal">
+              <Button Name="Prev" Style="{StaticResource NightIcon}" Tag="&#xE76B;" ToolTip="上一组任务"/>
+              <TextBlock Name="PageNumber" Foreground="#B8BAC3" FontSize="12" VerticalAlignment="Center"/>
+              <Button Name="Next" Style="{StaticResource NightIcon}" Tag="&#xE76C;" ToolTip="下一组任务"/>
+            </StackPanel>
+          </StackPanel>
+        </DockPanel>
+        <Border Name="Tray" Grid.Row="2" Padding="0,3">
           <Grid>
             <Border Name="ColumnsHeader" Height="1" VerticalAlignment="Top"/>
             <Grid Name="Workbench" ClipToBounds="True">
+              <UniformGrid Name="Deck" Rows="1" Columns="3" Margin="-11,0" VerticalAlignment="Top"/>
         <ListBox Name="Rows" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
             VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" HorizontalContentAlignment="Stretch">
           <ListBox.ItemContainerStyle>
@@ -437,13 +543,13 @@
               <Setter Property="Template"><Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
                   <Border Name="back" Background="Transparent" Padding="0,0,1,0" Height="76">
-                    <Border BorderBrush="#EEEDE7" BorderThickness="0,0,0,1"><ContentPresenter/></Border>
+                    <Border BorderBrush="#292A30" BorderThickness="0,0,0,1"><ContentPresenter/></Border>
                   </Border>
                   <ControlTemplate.Triggers>
                     <DataTrigger Binding="{Binding Tag,RelativeSource={RelativeSource AncestorType=Window}}" Value="Short"><Setter TargetName="back" Property="Height" Value="66"/></DataTrigger>
-                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="back" Property="Background" Value="#F4F3EE"/></Trigger>
-                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="back" Property="Background" Value="#F4F3EE"/></Trigger>
-                    <DataTrigger Binding="{Binding Marked}" Value="True"><Setter TargetName="back" Property="Background" Value="#F0EFE6"/></DataTrigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="back" Property="Background" Value="#1C1D22"/></Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="back" Property="Background" Value="#1C1D22"/></Trigger>
+                    <DataTrigger Binding="{Binding Marked}" Value="True"><Setter TargetName="back" Property="Background" Value="#272E24"/></DataTrigger>
                   </ControlTemplate.Triggers>
                 </ControlTemplate>
               </Setter.Value></Setter>
@@ -481,25 +587,25 @@
                     </Grid>
 
                 <StackPanel Margin="111,0,4,0" Name="ItemText" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Name}" Foreground="#272824" FontSize="15" FontWeight="Regular" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock Text="{Binding Sub}" Foreground="#74756E" FontSize="12" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Name}" Foreground="#F8F8FA" FontSize="15" FontWeight="Regular" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Sub}" Foreground="#B0B2BE" FontSize="12" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </Grid>
                   <DockPanel Grid.Column="2" Margin="0,0,22,0" VerticalAlignment="Center">
-                    <TextBlock Name="ProgressText" DockPanel.Dock="Right" Width="47" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Percent}" FontFamily="Segoe UI Semibold" FontSize="13" Foreground="#34443D" Typography.NumeralAlignment="Tabular"/>
+                    <TextBlock Name="ProgressText" DockPanel.Dock="Right" Width="47" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Percent}" FontFamily="Segoe UI Semibold" FontSize="13" Foreground="#E1E4EA" Typography.NumeralAlignment="Tabular"/>
                     <fx:ProgressStrip Height="27" Ink="{Binding Bar}" Fraction="{Binding Fraction}" State="{Binding State}" SnapsToDevicePixels="False"/>
                   </DockPanel>
                   <StackPanel Grid.Column="3" VerticalAlignment="Center" ToolTip="{Binding Speed}" Margin="0,0,3,0">
-                    <TextBlock Name="Rate" FontFamily="Segoe UI Semibold, Microsoft YaHei UI" Text="{Binding SpeedShort}" TextTrimming="CharacterEllipsis" FontSize="13" Foreground="#30433D" Typography.NumeralAlignment="Tabular"/>
-                    <TextBlock Name="Eta" Text="{Binding Remaining}" TextTrimming="CharacterEllipsis" Foreground="#64746D" FontSize="12" Margin="0,4,0,0" Typography.NumeralAlignment="Tabular"/>
+                    <TextBlock Name="Rate" FontFamily="Segoe UI Semibold, Microsoft YaHei UI" Text="{Binding SpeedShort}" TextTrimming="CharacterEllipsis" FontSize="13" Foreground="#FAFAFE" Typography.NumeralAlignment="Tabular"/>
+                    <TextBlock Name="Eta" Text="{Binding Remaining}" TextTrimming="CharacterEllipsis" Foreground="#B0B1B6" FontSize="12" Margin="0,4,0,0" Typography.NumeralAlignment="Tabular"/>
                   </StackPanel>
                   <StackPanel Grid.Column="4" HorizontalAlignment="Center" Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse Width="6" Height="6" Fill="{Binding Ink}" Margin="0,1,7,0"/>
                     <TextBlock Foreground="{Binding Ink}" Text="{Binding State}" FontSize="13"/>
                   </StackPanel>
               <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Name="Act" Tag="{Binding Icon}" AutomationProperties.Name="{Binding ActionText}" ToolTip="{Binding Tip}" IsEnabled="{Binding ActionEnabled}" Width="45" Height="42" FontSize="13" Foreground="#494941" Padding="3,0" Background="Transparent" Margin="0,0,1,0"/>
-                <Button Name="More" Style="{StaticResource Small}" Tag="&#xE712;" Foreground="#627068" ToolTip="更多操作（也可右键点击任务）"/>
+                <Button Name="Act" Tag="{Binding Icon}" AutomationProperties.Name="{Binding ActionText}" ToolTip="{Binding Tip}" IsEnabled="{Binding ActionEnabled}" Width="45" Height="42" FontSize="13" Foreground="#F5F5F6" Padding="3,0" Background="Transparent" Margin="0,0,1,0"/>
+                <Button Name="More" Style="{StaticResource Small}" Tag="&#xE712;" Foreground="#BCBDC3" ToolTip="更多操作（也可右键点击任务）"/>
               </StackPanel>
             </Grid>
             <DataTemplate.Triggers>
@@ -528,7 +634,7 @@
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Remaining}" Value=""><Setter TargetName="Eta" Property="Visibility" Value="Collapsed"/></DataTrigger>
                 <DataTrigger Binding="{Binding SpeedShort}" Value=""><Setter TargetName="Rate" Property="Text" Value="—"/><Setter TargetName="Rate" Property="Foreground" Value="#9AA8A2"/></DataTrigger>
-                <DataTrigger Binding="{Binding State}" Value="下载中"><Setter TargetName="ProgressText" Property="Foreground" Value="#23584B"/></DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="下载中"><Setter TargetName="ProgressText" Property="Foreground" Value="#C8F379"/></DataTrigger>
                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="Compact">
                   <Setter TargetName="Eta" Property="FontSize" Value="11"/>
                   <Setter TargetName="Rate" Property="FontSize" Value="12"/>
@@ -539,28 +645,66 @@
         <StackPanel Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center">
             <Viewbox Name="EmptyArt" Height="94" SnapsToDevicePixels="False">
               <Canvas Width="235" Height="105" IsHitTestVisible="False">
-                <Path Stroke="#A7A69B" StrokeThickness="1.4" StrokeDashArray="4,6" Data="M5 80 C72 112 106 76 83 60 C51 36 43 124 148 58"/>
+                <Path Stroke="#959899" StrokeThickness="1.4" StrokeDashArray="4,6" Data="M5 80 C72 112 106 76 83 60 C51 36 43 124 148 58"/>
                 <Canvas Name="Disc">
-                  <Path Fill="#CF5138" Data="M105 43 L205 12 159 85 148 56Z"/>
-                  <Path Fill="#923321" Data="M148 56 L205 12 140 67 134 77 135 53Z"/>
-                  <Path Fill="#FCFBF8" Data="M133 52 L205 12 139 55 134 77Z"/>
+                  <Path Fill="#C8F379" Data="M105 43 L205 12 159 85 148 56Z"/>
+                  <Path Fill="#628352" Data="M148 56 L205 12 140 67 134 77 135 53Z"/>
+                  <Path Fill="#101114" Data="M133 52 L205 12 139 55 134 77Z"/>
                 </Canvas>
               </Canvas>
             </Viewbox>
-          <TextBlock Name="EmptyLine" Text="还没有下载任务" FontSize="17" FontWeight="SemiBold" Foreground="#29332D" HorizontalAlignment="Center" Margin="0,12,0,0"/>
-          <StackPanel Name="EmptyActions"><TextBlock Name="EmptyHelp" Text="粘贴视频链接，或将 TXT 文件拖入窗口" Foreground="#6B7771" FontSize="13" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+          <TextBlock Name="EmptyLine" Text="还没有下载任务" FontSize="17" FontWeight="SemiBold" Foreground="#F6F6F8" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+          <StackPanel Name="EmptyActions"><TextBlock Name="EmptyHelp" Text="粘贴视频链接，或将 TXT 文件拖入窗口" Foreground="#A7ADB9" FontSize="13" HorizontalAlignment="Center" Margin="0,8,0,0"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,17,0,0">
-                  <Button Name="EmptyPaste" Content="粘贴链接" Height="34" FontSize="13" Tag="&#xE77F;" Foreground="#25251F" Background="#EDEBE4" ToolTip="粘贴剪贴板中的视频链接"/>
-                  <Button Name="EmptyImport" Content="导入 TXT" Height="34" FontSize="13" Tag="&#xE8E5;" Foreground="#30473F" Margin="9,0,0,0" BorderBrush="#D6D4C9" ToolTip="从文件导入链接  Ctrl+O"/>
+                  <Button Name="EmptyPaste" Content="粘贴链接" Height="34" FontSize="13" Tag="&#xE77F;" Foreground="#18200C" Background="#C8F379" ToolTip="粘贴剪贴板中的视频链接"/>
+                  <Button Name="EmptyImport" Content="导入 TXT" Height="34" FontSize="13" Tag="&#xE8E5;" Foreground="#E8E9EE" Margin="9,0,0,0" BorderBrush="#414249" ToolTip="从文件导入链接  Ctrl+O"/>
                 </StackPanel>
               </StackPanel>
-        </StackPanel>
-      </Grid>
+              </StackPanel>
+            </Grid>
           </Grid>
         </Border>
-        </DockPanel>
-        <DockPanel Grid.Row="3" Margin="4,3,4,0">
-          <CheckBox DockPanel.Dock="Right" Name="Monitor" Content="监听剪贴板" FontSize="12" VerticalAlignment="Center" Margin="15,0,0,0" ToolTip="仅本次运行有效。复制链接后加入待下载队列。"/>
+        <Border Grid.Row="3" BorderBrush="#292A30" BorderThickness="0,1,0,0" Margin="0,4,0,0">
+          <DockPanel VerticalAlignment="Center">
+            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE896;" Foreground="#C8F379" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <Grid Name="Graph" Width="64" Height="21" Margin="0,0,12,0" ClipToBounds="True" ToolTip="近期下载速度">
+              <Viewbox Stretch="Fill">
+                <Canvas Width="150" Height="44">
+                  <Polygon Name="AreaPlot" Fill="#31C8F379"/>
+                  <Polyline Name="RatePlot" Stroke="#C8F379" StrokeThickness="2.6" StrokeLineJoin="Round"/>
+                </Canvas>
+              </Viewbox>
+            </Grid>
+            <TextBlock Name="TotalRate" FontFamily="Segoe UI Semibold" FontSize="15" Foreground="#F5F5F7" VerticalAlignment="Center" ToolTip="总下载速度"/>
+          <Border Name="HomeProxy" ToolTipService.InitialShowDelay="180" ToolTip="{Binding Text,ElementName=HomeProxyHint}" VerticalAlignment="Center" DockPanel.Dock="Left" Margin="14,0,0,0">
+            <StackPanel Orientation="Horizontal">
+              <StackPanel VerticalAlignment="Center">
+            <DockPanel>
+              <TextBlock Style="{StaticResource RouteIcon}" FontSize="16" Foreground="{Binding Foreground,ElementName=HomeProxyTitle}" Margin="0,0,7,0"/>
+              <TextBlock Name="HomeProxyTitle" Text="正在检测系统代理" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="12">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="#DADADE"/>
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding Tag,ElementName=HomeProxy}" Value="Ready"><Setter Property="Foreground" Value="#C8F379"/></DataTrigger>
+                      <DataTrigger Binding="{Binding Tag,ElementName=HomeProxy}" Value="Attention"><Setter Property="Foreground" Value="#FFAB7C"/></DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </DockPanel>
+            <TextBlock Name="HomeProxyHint" Visibility="Collapsed" TextWrapping="Wrap" FontSize="12" LineHeight="18" Margin="0,4,0,0"/>
+              </StackPanel>
+              <Button Name="ProxyGuide" Margin="8,0,0,0" Padding="8,0" Height="30" Content="代理教程" MinWidth="92" FontSize="12" Foreground="#D3D4DC"
+                Background="Transparent" BorderBrush="Transparent"  AutomationProperties.Name="代理设置与教程"
+                    ToolTip="检测代理，查看 Clash Verge Rev、Clash 和 v2rayN 的端口配置"/>
+            </StackPanel>
+          </Border>
+          <Button Name="Settings" DockPanel.Dock="Right" ToolTipService.ShowOnDisabled="True" Tag="&#xE713;" Content="设置" Foreground="#D6D8DE" FontSize="13" Padding="10,0" ToolTip="下载设置"/>
+            <Button Name="Options" DockPanel.Dock="Right" Height="34" FontSize="13" Padding="12,0" Tag="&#xE9E9;" Margin="8,0,0,0"
+                    Content="下载参数  ·  自动" Foreground="#D6D8DE"
+                    ToolTip="默认下载参数 · 画质、格式、音轨、字幕和传输"/>
+          <CheckBox DockPanel.Dock="Right" Name="Monitor" Foreground="#DBDCE0" Content="监听剪贴板" FontSize="12" VerticalAlignment="Center" Margin="15,0,0,0" ToolTip="仅本次运行有效。复制链接后加入待下载队列。"/>
           <Border Name="MoveHint" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Padding="4,5"
                   ToolTipService.InitialShowDelay="220" ToolTipService.ShowDuration="30000" ToolTipService.BetweenShowDelay="0">
             <Border.ToolTip>
@@ -576,49 +720,28 @@
               </ToolTip>
             </Border.ToolTip>
             <StackPanel Orientation="Horizontal">
-              <CheckBox Name="MoveOnImport" Content="重复导入时移动原文件" FontSize="13" Foreground="#23483C"
+              <CheckBox Name="MoveOnImport" Content="重复导入时移动原文件" FontSize="13" Foreground="#DBDCE0"
                         AutomationProperties.HelpText="开启时移动已下载的原文件，原目录不留副本。关闭时保留原位，不重复下载。"/>
               <Grid Width="18" Height="22" Background="Transparent" Cursor="Help" Margin="6,0,0,0">
-                <Ellipse Width="15" Height="15" Stroke="#789087" StrokeThickness="1.2"/>
-                <TextBlock Text="?" FontFamily="Segoe UI" FontWeight="Bold" FontSize="12" Foreground="#34573C" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,-1,0,0"/>
+                <Ellipse Width="15" Height="15" Stroke="#A4A6AE" StrokeThickness="1.2"/>
+                <TextBlock Text="?" FontFamily="Segoe UI" FontWeight="Bold" FontSize="12" Foreground="#DADAE3" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,-1,0,0"/>
               </Grid>
             </StackPanel>
           </Border>
-          <Path Stroke="#708175" StrokeThickness="1.3" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,9,0" Data="M1,3 Q1,2 2,2 L6,2 L8.5,4 H15 Q16,4 16,5 V13 Q16,14 15,14 H2 Q1,14 1,13 Z M1,6 H16"/>
-          <Button Name="OpenDir" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="打开目录" Foreground="#46574C" FontSize="12" ToolTip="打开当前保存目录"/>
-          <Button Name="ChangeDir" ToolTipService.ShowOnDisabled="True" Style="{StaticResource Quiet}" Content="更改" Foreground="#48682F" FontSize="12" DockPanel.Dock="Right"/>
-          <TextBlock Name="Dir" Foreground="#607166" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"/>
-        </DockPanel>
-        <DockPanel Grid.Row="4" Margin="4,0,4,5">
-          <Border Name="HomeProxy" ToolTipService.InitialShowDelay="180" ToolTip="{Binding Text,ElementName=HomeProxyHint}" VerticalAlignment="Center" DockPanel.Dock="Right" Margin="14,0,0,0">
-            <StackPanel Orientation="Horizontal">
-              <StackPanel VerticalAlignment="Center">
-            <DockPanel>
-              <TextBlock Style="{StaticResource RouteIcon}" FontSize="16" Foreground="{Binding Foreground,ElementName=HomeProxyTitle}" Margin="0,0,7,0"/>
-              <TextBlock Name="HomeProxyTitle" Text="正在检测系统代理" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="12">
-                <TextBlock.Style>
-                  <Style TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="#494C44"/>
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding Tag,ElementName=HomeProxy}" Value="Ready"><Setter Property="Foreground" Value="#236049"/></DataTrigger>
-                      <DataTrigger Binding="{Binding Tag,ElementName=HomeProxy}" Value="Attention"><Setter Property="Foreground" Value="#B24427"/></DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </TextBlock.Style>
-              </TextBlock>
-            </DockPanel>
-            <TextBlock Name="HomeProxyHint" Visibility="Collapsed" TextWrapping="Wrap" FontSize="12" LineHeight="18" Margin="0,4,0,0"/>
-              </StackPanel>
-              <Button Name="ProxyGuide" Margin="8,0,0,0" Padding="8,0" Height="30" Content="代理设置与教程" FontSize="12" Foreground="#414842"
-                Background="Transparent" BorderBrush="Transparent" Tag="&#xE774;" AutomationProperties.Name="代理设置与教程"
-                    ToolTip="检测代理，查看 Clash Verge Rev、Clash 和 v2rayN 的端口配置"/>
-            </StackPanel>
-          </Border>
-            <TextBlock Name="Mode" ToolTipService.ShowDuration="15000" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="18,0,0,0" Foreground="#65796C" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,ElementName=Network}"/>
+          <Button Name="OpenDir" AutomationProperties.Name="打开下载目录" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="打开目录" Tag="&#xE838;" Foreground="#DADAE3" FontSize="12" ToolTip="打开当前保存目录"/>
+          <Button Name="ChangeDir" ToolTipService.ShowOnDisabled="True" Style="{StaticResource Quiet}" Tag="&#xE70F;" AutomationProperties.Name="更改目录" Foreground="#B0B4BD" FontSize="12" DockPanel.Dock="Right"/>
+          <TextBlock Name="Dir" Margin="12,0,4,0" Foreground="#ACB2BD" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"/>
+          </DockPanel>
+        </Border>
+        <DockPanel Grid.Row="4" Margin="0,0,0,4">
+          <Button Name="NewVersion" DockPanel.Dock="Right" Visibility="Collapsed" Margin="0,1,12,0" Height="29" Padding="11,0" Tag="&#xE895;" FontSize="13" FontWeight="SemiBold"
+                  Background="#F8D9C8" Foreground="#17321C" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+          <Button Name="Updates" DockPanel.Dock="Right" HorizontalAlignment="Right" Tag="&#xE895;" Content="检查更新" FontSize="13" Foreground="#C0C1C9" Padding="10,0" ToolTip="检查新版本或前往 GitHub"/>
+            <TextBlock Name="Mode" ToolTipService.ShowDuration="15000" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="18,0,0,0" Foreground="#A9ABB3" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,ElementName=Network}"/>
           <Ellipse Width="7" Height="7" Name="Dot" Fill="#209969" Margin="0,0,10,0"/>
           <TextBlock Name="Network" Visibility="Collapsed" DockPanel.Dock="Right" FontSize="12" Foreground="#69776E" VerticalAlignment="Center" Margin="15,0,0,0"/>
-          <Button Name="Undo" DockPanel.Dock="Right" Content="撤销" Style="{StaticResource Quiet}" Visibility="Collapsed" ToolTip="恢复上次移除的任务  Ctrl+Z"/>
-          <TextBlock Name="Status" Text="就绪" Foreground="#5F6E63" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="12"/>
+          <Button Name="Undo" Foreground="#C8F379" DockPanel.Dock="Right" Content="撤销" Style="{StaticResource Quiet}" Visibility="Collapsed" ToolTip="恢复上次移除的任务  Ctrl+Z"/>
+          <TextBlock Name="Status" Text="就绪" Foreground="#B8BBC6" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="12"/>
         </DockPanel>
       </Grid>
     </Border>
