@@ -5,7 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Media3D;
+using System.Windows.Media.Imaging;
 using System.Windows.Markup;
 using System.Windows.Shapes;
 
@@ -341,143 +341,152 @@ namespace Qingzhou {
 
     // One native, virtualized row. Interpolate the pixel offset instead of
     // recycling the entire set of thumbnails each time the wheel turns.
-    // The leading edge reaches the slot while the trailing edge is still
-    // leaving the button. Deform the card's pixels together with its outline.
-    sealed class LinkArrival : Grid {
-        const int Bands=64;
-        const double DurationMs=640;
+    // A card slides out of the button through a cosine-shaped opening.
+    // Work in physical pixels. Every scanline maps directly to the original
+    // card, so diagonal edges need neither triangle seams nor a full-window 3D pass.
+    sealed class LinkArrival : FrameworkElement {
+        const int DurationMs=500;
         static readonly DependencyProperty PhaseProperty=DependencyProperty.Register("Phase",typeof(double),typeof(LinkArrival),
             new PropertyMetadata(0d,(d,e)=>((LinkArrival)d).Bend((double)e.NewValue)));
-        readonly MeshGeometry3D sheet=new MeshGeometry3D();
-        readonly Rect from,to;
-        readonly bool horizontal,reverse,card;
         readonly FrameworkElement target;
         readonly Grid root;
-        double step;
         readonly List<FrameworkElement> shifted=new List<FrameworkElement>();
-
+        readonly bool horizontal,reverse;
+        readonly double dpi,mouth,distance,reach,slideFraction,extension;
+        readonly Rect from,to;
+        readonly int[] texture,pixels;
+        readonly ulong[] row;
+        readonly int texWidth,texHeight;
+        readonly WriteableBitmap frame;
+        readonly int left;
+        int top;
+        double step;
         public event Action Finished;
-        public LinkArrival(Grid root,Rect from,FrameworkElement target,bool card) {
-            this.card=card;this.root=root;this.from=from;this.target=target;
+
+        public LinkArrival(Grid root,Rect start,FrameworkElement target,bool card) {
+            this.root=root;this.target=target;
             IsHitTestVisible=false;
-            var origin=target.TranslatePoint(new Point(),root);
+            dpi=VisualTreeHelper.GetDpi(root).DpiScaleX;
             var crop=card ? new Rect(8,3,target.ActualWidth-16,target.ActualHeight-67)
                           : new Rect(0,0,target.ActualWidth,target.ActualHeight);
-            to=new Rect(origin+new Vector(crop.X,crop.Y),crop.Size);
-            var delta=to.Location-from.Location;
-            horizontal=!card && Math.Abs(delta.X)>Math.Abs(delta.Y)*1.6;
-            reverse=horizontal?delta.X<0:delta.Y<0;
-            for(int i=0;i<=Bands;i++){
-                double u=Band(i);
-                sheet.TextureCoordinates.Add(horizontal?new Point(u,0):new Point(0,u));
-                sheet.TextureCoordinates.Add(horizontal?new Point(u,1):new Point(1,u));
-                if(i==0)continue;
-                int n=2*i;
-                var indices=sheet.TriangleIndices;
-                indices.Add(n-2);indices.Add(n);indices.Add(n-1);
-                indices.Add(n-1);indices.Add(n);indices.Add(n+1);
-            }
-            sheet.TextureCoordinates.Freeze();
-            sheet.TriangleIndices.Freeze();
-            var material=new DiffuseMaterial(Snapshot(target,crop));
-            var model=new GeometryModel3D(sheet,material){BackMaterial=material};
-            var viewport=new Viewport3D{
-                Camera=new OrthographicCamera(new Point3D(root.ActualWidth/2,-root.ActualHeight/2,1),
-                    new Vector3D(0,0,-1),new Vector3D(0,1,0),root.ActualWidth)
-            };
-            viewport.Children.Add(new ModelVisual3D{Content=new AmbientLight(Colors.White)});
-            viewport.Children.Add(new ModelVisual3D{Content=model});
-            Children.Add(viewport);
+            var dest=new Rect(target.TranslatePoint(crop.Location,root),crop.Size);
+            horizontal=!card && Math.Abs(dest.X-start.X)>Math.Abs(dest.Y-start.Y)*1.6;
+            from=DeviceRect(start);to=DeviceRect(dest);
+            reverse=to.Top<from.Top;
+            mouth=reverse?Math.Max(from.Top,to.Bottom):Math.Min(from.Bottom,to.Top);
+            distance=reverse?mouth-to.Top:to.Bottom-mouth;
+            double gap=Math.Max(0,distance-to.Height);
+            // Reverse the two phases of the Genie effect. Match the opening
+            // of the sides to the instant the trailing edge clears the slot.
+            // A thumbnail is much shorter than a window. Allow only the
+            // moving surface to extend, leaving both endpoints unchanged.
+            extension=card?Math.Min(gap*.45,to.Height*1.45):0;
+            // Timing reference: https://www.raphaelsalaja.com/work/genie
+            double across=(Math.Abs(from.Left-to.Left)+Math.Abs(from.Right-to.Right))/8;
+            double slide=Math.Max(1,Math.Floor(Math.Log(1+distance/(2*dpi))));
+            double bend=Math.Floor(Math.Log(1+across/(2*dpi)));
+            double meet=slide*Math.Acos(1-2*gap/distance)/Math.PI;
+            double total=slide+Math.Max(0,bend-meet);
+            reach=Math.Max(.01,Math.Max(bend,meet)/total);
+            slideFraction=slide/total;
+
+            // One high-density snapshot for the whole animation. Bound the
+            // allocation for very large displays and wide list rows.
+            double scale=Math.Min(3,Math.Sqrt(4000000/(to.Width*to.Height)));
+            texWidth=(int)Math.Ceiling(to.Width*scale);
+            texHeight=(int)Math.Ceiling(to.Height*scale);
+            texture=new int[texWidth*texHeight];
+            Snapshot(crop);
+            left=(int)Math.Floor(Math.Min(from.Left,to.Left));
+            int width=(int)Math.Ceiling(Math.Max(from.Right,to.Right))-left;
+            int height=(int)Math.Ceiling(to.Height+extension)+1;
+            frame=new WriteableBitmap(width,height,96*dpi,96*dpi,PixelFormats.Pbgra32,null);
+            row=new ulong[width];
+            pixels=new int[width*height];
+            RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.Linear);
             Grid.SetRowSpan(this,Math.Max(1,root.RowDefinitions.Count));
             Panel.SetZIndex(this,5);
             root.Children.Add(this);
             target.Unloaded+=Stop;
             target.DataContextChanged+=Recycled;
             root.SizeChanged+=Stop;
-            Bend(0);
+            target.Opacity=0;
             var phase=new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(DurationMs));
             phase.Completed+=Stop;
             BeginAnimation(PhaseProperty,phase);
         }
-
-        // Capture just the artwork before hiding the real item. A single frozen
-        // texture avoids laying out text or reading the visual tree every frame.
-        Brush Snapshot(FrameworkElement item,Rect crop){
+        static readonly Matrix Swap=new Matrix(0,1,1,0,0,0);
+        Rect DeviceRect(Rect r){
+            if(horizontal)r=Rect.Transform(r,Swap);
+            r.Scale(dpi,dpi);
+            return r;
+        }
+        void Snapshot(Rect crop){
             var face=new DrawingVisual();
-            var bounds=new Rect(crop.Size);
             using(var dc=face.RenderOpen()){
-                dc.PushClip(new RectangleGeometry(bounds,13,13));
-                var edge=horizontal?new Point(reverse?1:0,.5):new Point(.5,reverse?1:0);
-                var inner=edge+new Vector(.5-edge.X,.5-edge.Y)*(card ? .58 : .105);
-                var dissolve=new LinearGradientBrush(Colors.Transparent,Colors.Black,edge,inner);
-                dc.PushOpacityMask(dissolve);
-                dc.DrawRectangle(Motion.Paint("#212327"),null,bounds);
-                dc.DrawRectangle(new VisualBrush(item){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=crop},null,bounds);
-                // Keep the status badge off the folding edge until the card lands.
-                if(card)dc.DrawRectangle(Motion.Paint("#212327"),null,new Rect(0,0,bounds.Width,bounds.Height*.335));
-                var light=new LinearGradientBrush{StartPoint=edge,EndPoint=new Point(1-edge.X,1-edge.Y)};
-                light.GradientStops.Add(new GradientStop(Color.FromArgb(246,213,255,143),0));
-                light.GradientStops.Add(new GradientStop(Color.FromArgb(120,169,203,165),card ? .095 : .034));
-                light.GradientStops.Add(new GradientStop(Color.FromArgb(0,154,176,184),card ? .365 : .12));
-                dc.DrawRectangle(light,null,bounds);
-                dc.DrawRoundedRectangle(null,Motion.Line(Motion.Paint("#639DA594"),2),bounds,13,13);
-                dc.Pop();
-                dc.Pop();
+                if(horizontal)dc.PushTransform(new MatrixTransform(Swap));
+                dc.DrawRectangle(new VisualBrush(target){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=crop},null,new Rect(crop.Size));
+                if(extension>0){
+                    var tint=new LinearGradientBrush(Color.FromArgb(75,198,246,115),Color.FromArgb(0,198,246,115),90);
+                    dc.DrawRoundedRectangle(tint,null,new Rect(crop.Size),13,13);
+                }
+                if(horizontal)dc.Pop();
             }
-            double scale=Math.Min(2,VisualTreeHelper.GetDpi(item).DpiScaleX*1.5);
-            var image=new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(crop.Width*scale),
-                (int)Math.Ceiling(crop.Height*scale),96*scale,96*scale,PixelFormats.Pbgra32);
+            var image=new RenderTargetBitmap(texWidth,texHeight,96*dpi*texWidth/to.Width,96*dpi*texHeight/to.Height,PixelFormats.Pbgra32);
             image.Render(face);
-            var brush=new ImageBrush(image);
-            brush.Freeze();
-            return brush;
+            image.CopyPixels(texture,texWidth*4,0);
         }
 
-        static double Mix(double a,double b,double f)=>a+(b-a)*f;
-        // Concentrate vertices in the flexible rim. The controls farther
-        // inside the card keep their proportions even at maximum extension.
-        double Band(int i){
-            double u=(double)i/Bands;
-            return reverse?1-(1-u)*(1-u):u*u;
-        }
+        static double Curve(double t)=>.5-.5*Math.Cos(Math.PI*Motion.Clamp(t));
         void Bend(double t){
             if(Parent==null)return;
-            double front=Motion.Ease(t/.76);
-            double tail=Motion.Ease((t-.187)/.69);
-            var points=new Point3DCollection(2*(Bands+1));
-            for(int i=0;i<=Bands;i++){
-                double u=Band(i), lead=reverse?1-u:u;
-                double flex=1-Motion.Ease(lead/(card ? .34 : .067));
-                double s=Mix(front,tail,flex);
-                double arc=Mix(Motion.Ease(front),Motion.Ease(tail),Motion.Ease(flex));
-                arc+=.34*arc*(1-arc);
-                double flare=s*(1.12-.12*s);
-                double cx=Mix(from.X+from.Width/2,to.X+to.Width/2,arc);
-                double cy=Mix(from.Y+from.Height/2,to.Y+to.Height/2,arc);
-                double pinch=1-.42*flex*Motion.Ease(t/.18);
-                if(horizontal){
-                    double x=Mix(from.X+from.Width*u,to.X+to.Width*u,s);
-                    double h=Mix(from.Height*pinch,to.Height,flare)/2;
-                    points.Add(new Point3D(x,-cy+h,0));
-                    points.Add(new Point3D(x,-cy-h,0));
-                }else{
-                    double y=Mix(from.Y+from.Height*u,to.Y+to.Height*u,s);
-                    double w=Mix(from.Width*pinch,to.Width,flare)/2;
-                    double curl=flex*Motion.Ease(t/.2)*(1-Motion.Ease((t-.57)/.27));
-                    cx+=w*.32*curl;
-                    w*=1-.34*curl;
-                    points.Add(new Point3D(cx-w,-y,0));
-                    points.Add(new Point3D(cx+w,-y,0));
+            double slide=Curve(t/slideFraction);
+            double bend=Curve((1-t)/reach);
+            double extra=extension*4*slide*(1-slide);
+            double length=to.Height+extra;
+            double y0=to.Top+(reverse?1:-1)*distance*(1-slide)-extra*.5;
+            top=(int)Math.Floor(y0);
+            int width=frame.PixelWidth;
+            for(int y=0;y<frame.PixelHeight;y++){
+                Array.Clear(row,0,width);
+                // Eight interleaved subpixel samples resolve both the curved
+                // silhouette and small details in the compressed part of the card.
+                for(int j=0;j<8;j++){
+                    double screenY=top+y+(j+.5)/8;
+                    double v=(screenY-y0)/length;
+                    double along=(reverse?mouth-screenY:screenY-mouth)/distance;
+                    if(v<0 || v>=1 || along<0)continue;
+                    double k=bend*(1-Curve(along));
+                    double x0=to.X+(from.X-to.X)*k-left;
+                    double span=to.Width+(from.Width-to.Width)*k;
+                    double delta=texWidth/span, dx=((3*j%8)+.5)/8;
+                    int start=Math.Max(0,(int)Math.Ceiling(x0-dx));
+                    int end=Math.Min(width,(int)Math.Ceiling(x0+span-dx));
+                    int index=(int)(v*texHeight)*texWidth;
+                    double sample=(start+dx-x0)*delta;
+                    for(int x=start;x<end;x++,sample+=delta){
+                        uint c=(uint)texture[index+Math.Min(texWidth-1,(int)sample)];
+                        // Sum premultiplied channels in four 16-bit lanes.
+                        row[x]+=(c&0x00ff00ffU)|((ulong)(c&0xff00ff00U)<<24);
+                    }
+                }
+                for(int x=0;x<width;x++){
+                    ulong avg=((row[x]+0x0004000400040004UL)>>3)&0x00ff00ff00ff00ffUL;
+                    pixels[y*width+x]=(int)(avg|(avg>>24));
                 }
             }
-            sheet.Positions=points;
-            // Drive the row and the incoming card from one clock, even on
-            // machines that skip a frame during the first layout.
-            double space=Motion.Ease((t-.16)/.465);
+            frame.WritePixels(new Int32Rect(0,0,width,frame.PixelHeight),pixels,width*4,0);
+            InvalidateVisual();
+            double move=step*(Curve((t-.08)/.55)-1);
             foreach(var slot in shifted)
-                if(slot.RenderTransform is TranslateTransform offset)offset.X=-step*(1-space);
-            target.Opacity=Motion.Ease((t-.76)/.155);
-            Opacity=Motion.Ease(t/.135)*(1-Motion.Ease((t-.795)/.175));
+                if(slot.RenderTransform is TranslateTransform offset && !offset.IsFrozen)offset.X=move;
+            target.Opacity=Motion.Ease((t-.90)/.09);
+            Opacity=1-Motion.Ease((t-.94)/.06);
+        }
+        protected override void OnRender(DrawingContext dc){
+            if(horizontal)dc.PushTransform(new MatrixTransform(Swap));
+            dc.DrawImage(frame,new Rect(left/dpi,top/dpi,frame.PixelWidth/dpi,frame.PixelHeight/dpi));
+            if(horizontal)dc.Pop();
         }
         public void MakeRoom(CardStrip deck) {
             step=deck.Step;

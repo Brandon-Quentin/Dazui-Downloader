@@ -212,6 +212,8 @@ namespace Qingzhou {
             List.ItemsSource=view;
             tabs=new[]{"All","Waiting","Running","Done","Error","Paused"}.Select(Get<RadioButton>).ToArray();
             SetupWorkspace();
+            // Compile the URL matcher off the UI thread before the first paste.
+            _ = Task.Run(()=>Links.Parse(string.Empty).Any());
             ArmMotion();
             foreach(var b in tabs) b.Checked+=(s,e)=>{
                 MarkVisible(false);
