@@ -379,6 +379,7 @@ namespace Qingzhou {
     internal static class V800 {
         static readonly Brush black=Motion.Paint("#141317"),silver=Motion.Paint("#E5E5E8"),
             glint=Motion.Paint("#F5E1CB"),brake=Motion.Paint("#FA3D27"),running=Motion.Paint("#FFFAED");
+        static readonly Geometry windows=Motion.Shape("M34 32 L41 14 Q43 7 54 7 H146 Q178 7 196 16 L234 35 Q237 38 231 38 L35 34Z");
         static readonly DrawingGroup body=Body(),wheel=Wheel();
         static LinearGradientBrush Finish(string top,string middle,string bottom,double at){
             var paint=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(0,1)};
@@ -397,7 +398,7 @@ namespace Qingzhou {
                 c.DrawGeometry(roof,Motion.Line(Motion.Paint("#846F61"),2.4),Motion.Shape("M4 40 L14 10 7 8 Q8 4 36 3 C77 1 133 1 163 3 Q188 4 208 14 L245 33 Q287 39 294 49 L297 53 3 51Z"));
                 c.DrawGeometry(black,null,Motion.Shape("M4 39 L14 10 20 9 9 39Z M191 9 L197 6 204 7 204 11Z"));
                 // Wraparound chrome, three panes and the small quarter window beside the mirror.
-                c.DrawGeometry(glass,Motion.Line(silver,3.2),Motion.Shape("M34 32 L41 14 Q43 7 54 7 H146 Q178 7 196 16 L234 35 Q237 38 231 38 L35 34Z"));
+                c.DrawGeometry(glass,Motion.Line(silver,3.2),windows);
                 c.DrawGeometry(silver,null,Motion.Shape("M34 34 L23 34 31 14 Q33 6 51 7 Q42 9 41 15Z"));
                 c.DrawGeometry(null,Motion.Line(black,4),Motion.Shape("M91 9 L88 33 M153 9 L155 35 M205 22 L212 36"));
                 c.DrawGeometry(Motion.Paint("#18F5EAE3"),null,Motion.Shape("M58 9 H78 L65 32 H45Z M170 10 L186 13 171 35 H154Z"));
@@ -431,17 +432,64 @@ namespace Qingzhou {
             }
             g.Freeze();return g;
         }
-        internal static void Draw(DrawingContext c,double x,double road,double width,bool stopped){
-            double scale=width/300,angle=x/(21*scale)*180/Math.PI;
+        // All lights and air streaks are local to the car. The progress track stays unmodified.
+        static LinearGradientBrush Fade(string a,string b){
+            var brush=new LinearGradientBrush((Color)ColorConverter.ConvertFromString(a),
+                (Color)ColorConverter.ConvertFromString(b),0);
+            brush.Freeze();return brush;
+        }
+        static readonly Brush wind=Fade("#00FFF2DB","#D5FFECD3"),tail=Fade("#00FF4B29","#ECFF5637"),
+            lamp=Fade("#99FFEBD5","#00FFEBD5"),asphalt=Fade("#00D5E1EB","#A8E4EDF0");
+        static readonly Pen rimLight=Motion.Line(glint,3.5);
+        static readonly Geometry reflection=Motion.Shape("M0 40 L25 0 H57 L32 40Z M40 40 L65 0 H70 L45 40Z");
+        static readonly Brush gleam=Motion.Paint("#4AFDF4E2");
+        static void Rush(DrawingContext c,double phase){
+            double cycle=phase*2*Math.PI;
+            double trail=266+36*Math.Sin(3*cycle)+13*Math.Cos(7*cycle);
+            c.DrawRectangle(tail,null,new Rect(6-trail,42,trail,5));
+            c.DrawRectangle(lamp,null,new Rect(293,48,121+16*Math.Sin(cycle*4),4));
+            // Stagger the streaks and fade at each wrap so the loop has no visible seam.
+            void Streak(double t,double start,double y,double travel,double length,double thickness,Brush brush){
+                t-=Math.Floor(t);
+                double envelope=Math.Sin(Math.PI*t);
+                c.PushOpacity(.8*envelope*envelope);
+                c.DrawRoundedRectangle(brush,null,new Rect(start-travel*t-length,y,length,thickness),2,2);
+                c.Pop();
+            }
+            Streak(phase*4,24,12,224,135,3,wind);
+            Streak(phase*5+.37,16,27,238,88,3.5,wind);
+            Streak(phase*3+.78,35,64,306,165,3,wind);
+            Streak(phase*6+.5,30,79,186,105,3,wind);
+            // On takeoff there is no room behind the car, so show the approaching air too.
+            Streak(phase*3+.12,714,14,496,146,3,asphalt);
+            Streak(phase*4+.68,663,68,464,85,3,asphalt);
+            Streak(phase*3+.1,585,85,812,90,3,asphalt);
+            Streak(phase*3+.6,575,95,812,133,4,asphalt);
+        }
+        internal static void Draw(DrawingContext c,double x,double road,double width,bool stopped,double phase=-1){
+            bool racing=phase>=0;
+            double scale=width/300,angle=x/(21*scale)*180/Math.PI+(racing?phase*6*360:0);
             c.PushTransform(new TranslateTransform(x,road-102*scale));
             c.PushTransform(new ScaleTransform(scale,scale));
+            if(racing){
+                Rush(c,phase);
+                // The body rides lightly on the suspension. Tyres stay on the baseline.
+                c.PushTransform(new TranslateTransform(0,1.2*Math.Sin(phase*8*Math.PI)+.45*Math.Sin(phase*14*Math.PI)));
+            }
             c.DrawDrawing(body);
             c.DrawRoundedRectangle(brake,null,new Rect(2,39,stopped?10:6,stopped?23:14),2,2);
             c.DrawRoundedRectangle(stopped?silver:running,null,new Rect(279,47,17,5),2,2);
+            if(racing){
+                c.PushClip(windows);
+                c.PushTransform(new TranslateTransform(298-406*((phase*2)%1),0));
+                c.DrawGeometry(gleam,null,reflection);
+                c.Pop();c.Pop();c.Pop();
+            }
             void Axle(double at){
                 c.PushTransform(new TranslateTransform(at,81));
                 c.PushTransform(new RotateTransform(angle));
                 c.DrawDrawing(wheel);
+                if(racing)c.DrawLine(rimLight,new Point(-11,0),new Point(-5,7));
                 c.Pop();c.Pop();
             }
             Axle(59);Axle(246.3);
@@ -778,7 +826,18 @@ namespace Qingzhou {
         public double Fraction{get=>(double)GetValue(FractionProperty);set=>SetValue(FractionProperty,value);}
         public double Position{get=>(double)GetValue(PositionProperty);set=>SetValue(PositionProperty,value);}
         public Brush Ink{get=>(Brush)GetValue(InkProperty);set=>SetValue(InkProperty,value);}
+        public static readonly DependencyProperty DrivingProperty=DependencyProperty.Register("Driving",typeof(bool),typeof(ProgressStrip),
+            new PropertyMetadata(false,(o,e)=>((ProgressStrip)o).UpdateDrive()));
+        public bool Driving{get=>(bool)GetValue(DrivingProperty);set=>SetValue(DrivingProperty,value);}
+        static readonly DependencyProperty PhaseProperty=DependencyProperty.Register("Phase",typeof(double),typeof(ProgressStrip),
+            new FrameworkPropertyMetadata(-1d,FrameworkPropertyMetadataOptions.AffectsRender));
+        void UpdateDrive(){
+            var run=Driving && IsVisible && Motion.Enabled;
+            BeginAnimation(PhaseProperty,run?new DoubleAnimation(0,1,TimeSpan.FromSeconds(1.35)){
+                RepeatBehavior=RepeatBehavior.Forever}:null);
+        }
         public ProgressStrip(){
+            IsVisibleChanged+=(s,e)=>{if(Driving)UpdateDrive();};
             DataContextChanged+=(o,e)=>{
                 BeginAnimation(PositionProperty,null);
                 Position=e.NewValue is Row row?row.Fraction:Fraction;
@@ -798,8 +857,9 @@ namespace Qingzhou {
             c.DrawRoundedRectangle(rest,null,new Rect(0,y,w,h),h/2,h/2);
             if(progress>0)c.DrawRoundedRectangle(Ink,null,new Rect(0,y,w*progress,h),h/2,h/2);
             if(showCar){
-                double size=Math.Min(Math.Min(60,w*.52),(y-.5)*300/102);
-                if(size>0)V800.Draw(c,(w-size)*progress,y,size,State!="下载中");
+                double size=Math.Min(Math.Min(Name=="HeroRoad"?76:60,w*.52),(y-.5)*300/102);
+                double phase=State=="下载中"?(double)GetValue(PhaseProperty):-1;
+                if(size>0)V800.Draw(c,(w-size)*progress,y,size,State!="下载中",phase);
             }
         }
     }

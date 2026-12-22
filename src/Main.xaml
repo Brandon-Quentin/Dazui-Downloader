@@ -369,11 +369,17 @@
             </Border>
             <Grid Margin="15,0,12,10" VerticalAlignment="Bottom">
               <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="60"/></Grid.ColumnDefinitions>
-              <DockPanel VerticalAlignment="Bottom" Margin="0,0,3,6" IsHitTestVisible="False">
-                <TextBlock Text="{Binding Percent}" FontFamily="Segoe UI Semibold" FontSize="13" Foreground="White"
-                           Width="46" VerticalAlignment="Bottom" Margin="0,0,1,-3"/>
-                <fx:ProgressStrip Height="22" Fraction="{Binding Fraction}" Ink="{Binding Bar}" State="{Binding State}" SnapsToDevicePixels="False"/>
-              </DockPanel>
+              <StackPanel VerticalAlignment="Bottom" Margin="0,0,3,6">
+                <TextBlock Text="{Binding Percent}" FontFamily="Segoe UI Semibold" FontSize="15" Foreground="White" Margin="0,0,0,7"/>
+                <ProgressBar Height="4" Maximum="1" Value="{Binding Fraction,Mode=OneWay}" Background="#6BFFFFFF" Foreground="{Binding Bar}">
+                  <ProgressBar.Template>
+                    <ControlTemplate TargetType="ProgressBar"><Grid>
+                      <Border Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="2"/>
+                      <Border Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="2"/>
+                    </Grid></ControlTemplate>
+                  </ProgressBar.Template>
+                </ProgressBar>
+              </StackPanel>
               <Button Name="CardAct" Grid.Column="1" Width="50" Height="50" Foreground="#101114" Padding="0" Background="#F6FFFFFF"
                       HorizontalAlignment="Right" Tag="{Binding Icon}" IsEnabled="{Binding ActionEnabled}" AutomationProperties.Name="{Binding ActionText}" ToolTip="{Binding Tip}"/>
             </Grid>
@@ -432,7 +438,7 @@
             <DockPanel Margin="0,10,24,0">
               <TextBlock DockPanel.Dock="Right" Text="{Binding Percent}" Foreground="{Binding Ink}" FontSize="17"
                          FontFamily="Segoe UI Semibold" Margin="18,0,0,-5" VerticalAlignment="Bottom"/>
-              <fx:ProgressStrip Height="32" Fraction="{Binding Fraction}" Ink="{Binding Bar}" State="{Binding State}"/>
+              <fx:ProgressStrip Name="HeroRoad" Height="34" Driving="{Binding Driving}" ClipToBounds="True" SnapsToDevicePixels="False" Fraction="{Binding Fraction}" Ink="{Binding Bar}" State="{Binding State}"/>
             </DockPanel>
             <TextBlock Name="HeroSpeed" Text="{Binding Speed}" Foreground="#E0E2E6" FontSize="14" Margin="0,9,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Speed}"/>
             <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
