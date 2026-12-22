@@ -45,8 +45,14 @@ namespace Qingzhou {
             new PropertyMetadata(false,(o,e)=>((Brake)o).Approach((bool)e.NewValue)));
         public static readonly DependencyProperty ContactProperty=DependencyProperty.Register("Contact",typeof(double),typeof(Brake),
             new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
+        public static readonly RoutedEvent SnappedEvent=EventManager.RegisterRoutedEvent("Snapped",RoutingStrategy.Bubble,typeof(RoutedEventHandler),typeof(Brake));
         public static readonly DependencyProperty PhaseProperty=DependencyProperty.Register("Phase",typeof(double),typeof(Brake),
-            new FrameworkPropertyMetadata(-1d,FrameworkPropertyMetadataOptions.AffectsRender,(o,e)=>((Brake)o).flight?.InvalidateVisual()));
+            new FrameworkPropertyMetadata(-1d,FrameworkPropertyMetadataOptions.AffectsRender,(o,e)=>{
+                var brake=(Brake)o;
+                brake.flight?.InvalidateVisual();
+                if(brake.Playing && (double)e.OldValue<Snap && (double)e.NewValue>=Snap)
+                    brake.RaiseEvent(new RoutedEventArgs(SnappedEvent,brake));
+            }));
         public static readonly DependencyProperty PlayingProperty=DependencyProperty.Register("Playing",typeof(bool),typeof(Brake));
         public bool Touch {get=>(bool)GetValue(TouchProperty);set=>SetValue(TouchProperty,value);}
         public double Contact {get=>(double)GetValue(ContactProperty);set=>SetValue(ContactProperty,value);}
@@ -56,29 +62,25 @@ namespace Qingzhou {
         Path nextIcon;
         const int DurationMs=1600;
         const double Snap=.14, Release=Snap+.018, FadeStart=.825, Reveal=.86;
-        // Instrument-cluster pictogram. The sole and tread are cutouts, so they stay
-        // legible on the normal, hover and selected button backgrounds.
-        static readonly Brush day=Motion.Paint("#17574A"),night=Motion.Paint("#D5FDE8"),
-            green=Motion.Paint("#008455"),lit=Motion.Paint("#ACFF70"),
-            amber=Motion.Paint("#BD5700"),warning=Motion.Paint("#FFBC42");
-        static readonly Geometry arcs=Motion.Shape("M13,22 A50,50 0 0 0 13,78 M87,22 A50,50 0 0 1 87,78");
-        static readonly Point pivot=new Point(80,11),mass=new Point(69,55),face=new Point(54,57);
-        const double PadAngle=-44;
-        static readonly Point contactEdge=face+new RotateTransform(PadAngle).Value.Transform(new Vector(18,0));
-        static readonly Point heel=new Point(27,83);
-        static readonly Point floorLeft=new Point(11,84),floorRight=new Point(38,84);
-        static readonly Geometry leg=Motion.Shape("M-9,-31 H9 V-2 H-9Z");
-        static readonly Geometry shoe=Motion.Shape("M0,0 V-22 Q0,-26 4,-25 Q16,-21 21,-27 Q24,-29 28,-26 L37,-19 Q43,-16 49,-17 Q62,-19 66,-11 L66,-7 Q66,0 60,0 H0Z M7,-10 Q23,-12 39,-10 L58,-11 V-7 Q45,-5 35,-6 Q20,-8 7,-6Z");
-        static readonly Geometry mount=Motion.Shape("M62,0 H91 V10 H88 L85,17 H75 L72,12 H63Z");
-        const string cut="M74,26 L78,22 L82,28 L86,22 L89,25 ";
-        static readonly Geometry stub=Motion.Shape(cut+"L86,10 H74Z");
-        static readonly Geometry arm=Motion.Shape(cut+"Q95,51 72,67 L63,61 Q80,47 74,26Z");
+        // The pedal's two slots double as a pause symbol. A single silhouette
+        // rotates around the planted heel, leaving daylight below the toe.
+        static readonly Brush day=Motion.Paint("#14181D"),night=Motion.Paint("#EAEFF0"),
+            green=Motion.Paint("#202B0F"),lit=Motion.Paint("#C8F379"),
+            amber=Motion.Paint("#E77719"),warning=Motion.Paint("#FFBC42");
+        static readonly Point pivot=new Point(81,9),mass=new Point(72,53),face=new Point(61,56);
+        const double PadAngle=-43;
+        static readonly Point contactEdge=face+new RotateTransform(PadAngle).Value.Transform(new Vector(17,0));
+        static readonly Point heel=new Point(21,87);
+        static readonly Geometry leg=Motion.Shape("M-10,-36 Q-10,-39 -7,-39 H7 Q10,-39 10,-36 V3 H-10Z");
+        static readonly Geometry shoe=Motion.Shape("F0 M0,-3 L0,-22 Q0,-27 5,-27 H20 Q24,-27 27,-24 C36,-16 40,-19 52,-19 Q67,-19 67,-7 Q67,0 60,0 H4 Q0,0 0,-3Z M5,-8 H61 V-4 H5Z");
+        static readonly Geometry mount=Motion.Shape("M69,0 H93 Q97,0 97,4 V10 H65 V4 Q65,0 69,0Z");
+        const string cut="M75,27 L79,23 L83,28 L87,23 ";
+        static readonly Geometry stub=Motion.Shape(cut+"V9 H75Z");
+        static readonly Geometry arm=Motion.Shape(cut+"V42 Q87,48 81,54 L76,59 70,50 73,47 Q75,44 75,40Z");
         static readonly Geometry split=Motion.Shape(cut);
-        static readonly Geometry impact=Motion.Shape("M64,18 L57,10 M61,28 L51,29 M92,27 L98,19");
-        static readonly Geometry pad=Motion.Shape("F0 M-17,0 H17 Q23,0 23,6 V15 Q23,21 17,21 H-17 Q-23,21 -23,15 V6 Q-23,0 -17,0Z M-15,5 H-10 V16 H-15Z M-3,5 H2 V16 H-3Z M9,5 H14 V16 H9Z");
-        static readonly Pen dayArc=Motion.Line(day,5.1),nightArc=Motion.Line(night,5.1),
-            greenArc=Motion.Line(green,5.1),litArc=Motion.Line(lit,5.1),
-            amberArc=Motion.Line(amber,5.1),warningArc=Motion.Line(warning,5.1);
+        static readonly Geometry impact=Motion.Shape("M61,19 L54,12 M59,29 L49,31 M94,27 L101,20");
+        static readonly Geometry pad=Motion.Shape("F0 M-17,0 H17 Q23,0 23,6 V21 Q23,27 17,27 H-17 Q-23,27 -23,21 V6 Q-23,0 -17,0Z M-12,5 H-4 V22 H-12Z M2,5 H10 V22 H2Z");
+        static readonly Pen spark=Motion.Line(warning,5);
         static readonly Pen halo=Motion.Line(Motion.Paint("#EBFFFFFF"),5);
         static readonly Pen breakLine=Motion.Line(Motion.Paint("#FFF5D6"),4),
             darkBreak=Motion.Line(Motion.Paint("#143D34"),4);
@@ -104,8 +106,8 @@ namespace Qingzhou {
                 double size=Math.Min(source.ActualWidth,source.ActualHeight);
                 unit=size/100;
                 var p=new RotateTransform(-14,pivot.X,pivot.Y).Transform(mass);
-                start=source.TranslatePoint(new Point((source.ActualWidth-size)/2+unit*(14+.74*p.X),
-                    (source.ActualHeight-size)/2+unit*(10+.81*p.Y)),root);
+                start=source.TranslatePoint(new Point((source.ActualWidth-size)/2+unit*(8+.86*p.X),
+                    (source.ActualHeight-size)/2+unit*(8+.89*p.Y)),root);
                 Grid.SetRowSpan(this,Math.Max(1,root.RowDefinitions.Count));
                 Panel.SetZIndex(this,int.MaxValue);
                 root.Children.Add(this);
@@ -139,7 +141,7 @@ namespace Qingzhou {
                 double scale=unit*(1+.32*Motion.Ease(s/.115));
                 c.PushOpacity(1-Motion.Ease((s-1.05)/.29));
                 c.PushTransform(new TranslateTransform(x,y));
-                c.PushTransform(new ScaleTransform(.74*scale,.81*scale));
+                c.PushTransform(new ScaleTransform(.86*scale,.89*scale));
                 c.PushTransform(new RotateTransform(angle));
                 c.PushTransform(new TranslateTransform(-mass.X,-mass.Y));
                 DrawLever(c,amber,true);
@@ -212,16 +214,13 @@ namespace Qingzhou {
             double load=stroke*stroke;
             var hinge=new RotateTransform(-14*load,pivot.X,pivot.Y);
             bool fault=t>=Snap,engaged=contact>.5;
-            var lamp=fault?(dark?warningArc:amberArc):
-                engaged?(dark?litArc:greenArc):(dark?nightArc:dayArc);
-            var metal=lamp.Brush;
-            c.DrawGeometry(null,lamp,arcs);
-            c.PushTransform(new TranslateTransform(14,10));
-            c.PushTransform(new ScaleTransform(.74,.81));
+            var metal=fault?(dark?warning:day):engaged?(dark?lit:green):(dark?night:day);
+            c.PushTransform(new TranslateTransform(8,8));
+            c.PushTransform(new ScaleTransform(.86,.89));
             c.DrawGeometry(metal,null,mount);
             c.PushTransform(hinge);
             c.DrawGeometry(metal,null,stub);
-            if(t<Release)c.DrawRectangle(metal,null,new Rect(76,21,11,8));
+            if(t<Release)c.DrawRectangle(metal,null,new Rect(75,22,12,7));
             c.Pop();
 
             if(t<Release){
@@ -238,23 +237,22 @@ namespace Qingzhou {
                 double burst=Ease(Snap,.112);
                 c.PushOpacity(1-Ease(Snap+.035,.077));
                 c.PushTransform(new ScaleTransform(.7+.3*burst,.7+.3*burst,82,26));
-                c.DrawGeometry(null,lamp,impact);
+                c.DrawGeometry(null,spark,impact);
                 c.Pop();c.Pop();
             }
             // The heel is the local origin of the shoe. Only the toe moves through the stroke.
-            c.DrawLine(lamp,floorLeft,floorRight);
             var support=hinge.Transform(contactEdge)-heel;
             double loaded=Math.Atan2(support.Y,support.X)*180/Math.PI;
-            const double rest=-61;
+            const double rest=-54;
             double pitch=rest+(loaded-rest)*contact;
             // When the lever breaks the foot follows through briefly before lifting off.
             double follow=Ease(Release,.075);
             double back=Ease(Release+.075,.255);
             pitch+=12*follow;
             pitch+=(rest-pitch)*back;
-            var ankle=heel+new RotateTransform(pitch).Value.Transform(new Vector(14,-16));
+            var ankle=heel+new RotateTransform(pitch).Value.Transform(new Vector(14,-17));
             c.PushTransform(new TranslateTransform(ankle.X,ankle.Y));
-            c.PushTransform(new RotateTransform(-8+7*load*(1-back)));
+            c.PushTransform(new RotateTransform(-7+7*load*(1-back)));
             c.DrawGeometry(metal,null,leg);
             c.Pop();c.Pop();
             c.PushTransform(new TranslateTransform(heel.X,heel.Y));
@@ -337,6 +335,48 @@ namespace Qingzhou {
             }
             Axle(59);Axle(246.3);
             c.Pop();c.Pop();
+        }
+    }
+
+    // One native, virtualized row. Interpolate the pixel offset instead of
+    // recycling the entire set of thumbnails each time the wheel turns.
+    public sealed class CardStrip : ListBox {
+        static readonly DependencyProperty SlideProperty=DependencyProperty.Register("Slide",typeof(double),typeof(CardStrip),
+            new PropertyMetadata(0d,(d,e)=>((CardStrip)d).viewport?.ScrollToHorizontalOffset((double)e.NewValue)));
+        ScrollViewer viewport;
+        public double Step {get;set;}
+        double destination;
+        bool sliding;
+        public override void OnApplyTemplate(){
+            base.OnApplyTemplate();
+            viewport=GetTemplateChild("PART_ScrollViewer") as ScrollViewer;
+        }
+        public void Move(double steps){
+            if(viewport==null || viewport.ScrollableWidth<=0)return;
+            double from=viewport.HorizontalOffset;
+            double origin=sliding?destination:from;
+            double next=origin+steps*Step;
+            if(steps==-1 && origin>=viewport.ScrollableWidth-.5)
+                next=Math.Floor((origin-.5)/Step)*Step;
+            destination=Math.Max(0,Math.Min(viewport.ScrollableWidth,next));
+            if(!Motion.Enabled){
+                viewport.ScrollToHorizontalOffset(destination);
+                return;
+            }
+            sliding=true;
+            var change=Motion.Tween(from,destination,235);
+            change.FillBehavior=FillBehavior.HoldEnd;
+            change.Completed+=(s,e)=>sliding=false;
+            BeginAnimation(SlideProperty,change);
+        }
+        public void JumpToStart(){
+            sliding=false;
+            BeginAnimation(SlideProperty,null);
+            viewport?.ScrollToLeftEnd();
+        }
+        protected override void OnPreviewMouseWheel(System.Windows.Input.MouseWheelEventArgs e){
+            Move(-e.Delta/120.0);
+            e.Handled=true;
         }
     }
 
@@ -430,6 +470,23 @@ namespace Qingzhou {
             slide.BeginAnimation(TranslateTransform.XProperty,animate && Motion.Enabled ? Motion.Tween(from,to,260):null);
         }
         bool noticeQueued;
+        void SetupBrakeCounter(){
+            string file=System.IO.Path.Combine(Files.Data,"刹车统计.json");
+            var label=Label("BrokenCount");
+            long count;
+            try{count=Files.Read<long>(file);}
+            catch(Exception){
+                label.Text="—";
+                label.ToolTip="无法读取刹车统计，原文件已保留";
+                return;
+            }
+            label.Text=count.ToString("N0");
+            Get<Grid>("Root").AddHandler(Brake.SnappedEvent,new RoutedEventHandler((s,e)=>{
+                label.Text=(++count).ToString("N0");
+                try{Files.Save(file,count);}
+                catch(Exception){Tell("刹车统计未能保存，下载任务不受影响",true);}
+            }));
+        }
         void ArmMotion(){
             var disc=Get<Canvas>("Disc");
             var hover=new TranslateTransform();
@@ -490,9 +547,11 @@ namespace Qingzhou {
             else pedal.Stop();
         }
         Button RowButton(Row row){
-            var container=List.ItemContainerGenerator.ContainerFromItem(row) as ListBoxItem;
+            if(feature==row && Btn("HeroAct").IsVisible)return Btn("HeroAct");
+            var host=List.IsVisible?List:Get<CardStrip>("Deck");
+            var container=host.ItemContainerGenerator.ContainerFromItem(row) as ListBoxItem;
             Button Find(DependencyObject o){
-                if(o is Button b && b.Name=="Act")return b;
+                if(o is Button b && (b.Name=="Act" || b.Name=="CardAct"))return b;
                 for(int i=0;i<VisualTreeHelper.GetChildrenCount(o);i++){
                     var found=Find(VisualTreeHelper.GetChild(o,i));if(found!=null)return found;
                 }

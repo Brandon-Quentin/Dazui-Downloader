@@ -215,7 +215,7 @@ namespace Qingzhou {
             ArmMotion();
             foreach(var b in tabs) b.Checked+=(s,e)=>{
                 MarkVisible(false);
-                tab=Array.IndexOf(tabs,s);selecting=false;cardPage=0;
+                tab=Array.IndexOf(tabs,s);selecting=false;
                 if(tab==3 || view.SortDescriptions.Count>0)using(view.DeferRefresh()){
                     view.SortDescriptions.Clear();
                     if(tab==3)view.SortDescriptions.Add(new SortDescription(nameof(Row.CompletedUtc),ListSortDirection.Descending));
@@ -382,7 +382,7 @@ namespace Qingzhou {
             Btn("PauseChosen").IsEnabled=!pausingAll && targets.Any(r=>r.State=="下载中" || r.State=="排队中");
         }
         bool useList,selecting;
-        int cardPage;
+        System.Windows.Data.ListCollectionView cardView;
         Row feature;
         void RefreshStart(){
             Btn("Start").IsEnabled=!pausingAll && (!string.IsNullOrWhiteSpace(Input.Text) || rows.Any(r=>r.State=="待下载" || r.State=="已暂停"));
@@ -405,13 +405,9 @@ namespace Qingzhou {
             }else{search.Clear();Btn("Find").Focus();}
             RefreshBoard();
         }
-        void TurnPage(int direction){
-            cardPage+=direction;
-            RefreshBoard();
-        }
         void RefreshBoard(){
             if(view==null)return;
-            var deck=Get<UniformGrid>("Deck");
+            var deck=Get<CardStrip>("Deck");
             var mast=Get<Grid>("Feature");
             var size=Get<Grid>("Root").RenderSize;
             double w=size.Width,h=size.Height;
@@ -434,63 +430,73 @@ namespace Qingzhou {
             Show("Count",!selection);
             var height=(RowDefinition)win.FindName("MastHeight");
             // Reserve the tool and status rows even at the minimum window size.
-            double banner=Math.Max(304,Math.Min(h-322,h*(count<=3 ? .45 : .49)));
+            double banner=Math.Max(304,Math.Min(h-322,h*.54));
             height.Height=new GridLength(!show?76:count==1?Math.Max(280,h-160):banner);
             Label("Section").Text=show && count>1?"其他任务":tab==0?"下载队列":tabs[tab].Content.ToString();
             Label("Count").Text=count>0?(show && count>1?count-1:count).ToString():"";
             if(!show){
-                Show("Pager",false);deck.Children.Clear();mast.DataContext=null;
+                Show("Pager",false);mast.DataContext=null;
+                if(deck.ItemsSource!=null)deck.ItemsSource=null;
                 if(feature!=null && (!Visible(feature) || !rows.Contains(feature)))feature=null;
                 return;
             }
             if(feature==null || !List.Items.Contains(feature)){
                 feature=List.Items.Cast<Row>().FirstOrDefault(r=>r.Tab==2) ?? (Row)List.Items[0];
-                cardPage=0;
+                deck.JumpToStart();
             }
+            bool changed=mast.DataContext!=feature;
             mast.DataContext=feature;
-            int columns=Math.Min(Math.Max(2,count-1),Math.Max(3,(int)(w/355)));
-            int pages=Math.Max(1,(count-2+columns)/columns);
-            cardPage=Math.Min(Math.Max(0,cardPage),pages-1);
-            Show("Pager",pages>1);
-            Btn("Prev").IsEnabled=cardPage>0;
-            Btn("Next").IsEnabled=cardPage<pages-1;
-            Label("PageNumber").Text=(cardPage+1)+" / "+pages;
-            int skip=cardPage*columns,used=Math.Min(columns,count-1-skip);
-            deck.Columns=columns;
-            deck.Height=Math.Max(144,Math.Min((w-50)/columns*.56+65,h-banner-150));
-            int head=List.Items.IndexOf(feature);
-            while(deck.Children.Count>used)deck.Children.RemoveAt(deck.Children.Count-1);
-            for(int i=0;i<used;i++){
-                int index=i+skip;
-                var item=(Row)List.Items[index>=head?index+1:index];
-                if(i==deck.Children.Count){
-                    var slot=new ContentControl{ContentTemplate=(DataTemplate)win.FindResource("MovieCard"),
-                        HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch};
-                    slot.MouseLeftButtonUp+=(o,e)=>{
-                        if(e.Handled || !(slot.Content is Row chosen))return;
-                        feature=chosen;RefreshBoard();e.Handled=true;
-                    };
-                    slot.MouseRightButtonUp+=(o,e)=>{if(slot.Content is Row r)ShowMenu(r,slot,true);e.Handled=true;};
-                    deck.Children.Add(slot);
-                }
-                ((ContentControl)deck.Children[i]).Content=item;
-            }
+            // Keep the cards the same size for short and long queues. A sliver of
+            // the next card signals that more are available beyond the viewport.
+            double available=Math.Max(1,w-Get<Grid>("Workspace").Margin.Left*2+16);
+            int columns=Math.Max(3,(int)(available/268));
+            bool overflow=count-1>columns;
+            deck.Step=available/(columns+(overflow ? .17 : 0));
+            deck.Tag=deck.Step;
+            deck.Height=Math.Max(147,Math.Min((deck.Step-16)*.56+67,h-banner-147));
+            Show("Pager",overflow);
+            if(changed || cardView.Count!=count-1 || cardView.Cast<Row>().Any(r=>r.Done))
+                cardView.Refresh();
+            if(deck.ItemsSource==null)deck.ItemsSource=cardView;
         }
         void SetupBoard(){
-            var deck=Get<UniformGrid>("Deck");
+            SetupBrakeCounter();
+            cardView=new System.Windows.Data.ListCollectionView(rows);
+            cardView.Filter=item=>item!=feature && !((Row)item).Done;
+            var deck=Get<CardStrip>("Deck");
+            deck.AddHandler(ScrollViewer.ScrollChangedEvent,new ScrollChangedEventHandler((s,e)=>{
+                if(e.OriginalSource is ScrollViewer viewport){
+                    Btn("Prev").IsEnabled=viewport.HorizontalOffset>.5;
+                    Btn("Next").IsEnabled=viewport.HorizontalOffset<viewport.ScrollableWidth-.5;
+                }
+            }));
+            deck.MouseLeftButtonUp+=(s,e)=>{
+                if(ItemsControl.ContainerFromElement(deck,e.OriginalSource as DependencyObject) is ListBoxItem item && item.DataContext is Row r){
+                    feature=r;RefreshBoard();e.Handled=true;
+                }
+            };
+            deck.PreviewMouseRightButtonUp+=(s,e)=>{
+                if(ItemsControl.ContainerFromElement(deck,e.OriginalSource as DependencyObject) is ListBoxItem item && item.DataContext is Row r){
+                    ShowMenu(r,item,true);e.Handled=true;
+                }
+            };
+            deck.KeyDown+=(s,e)=>{
+                if(e.Key==Key.Enter && deck.SelectedItem is Row r && !(e.OriginalSource is ButtonBase)){
+                    feature=r;RefreshBoard();e.Handled=true;
+                }
+            };
             deck.AddHandler(ButtonBase.ClickEvent,new RoutedEventHandler((s,e)=>{
                 if(!(e.OriginalSource is Button b) || !(b.DataContext is Row r))return;
                 if(b.Name=="CardAct"){AnimatePause(b);Act(r);}
                 else if(b.Name=="CardMore")ShowMenu(r,b);
             }));
-            deck.PreviewMouseWheel+=(s,e)=>{TurnPage(e.Delta>0?-1:1);e.Handled=true;};
             Click("HeroAct",()=>{if(feature!=null)Act(feature);});
             Click("HeroFolder",()=>{if(feature!=null)OpenTaskFolder(feature);});
             Click("HeroMore",()=>{if(feature!=null)ShowMenu(feature,Btn("HeroMore"));});
             Label("HeroTitle").MouseLeftButtonUp+=(s,e)=>{if(feature!=null)Details(feature);};
             Get<Grid>("Feature").MouseRightButtonUp+=(s,e)=>{if(feature!=null)ShowMenu(feature,Btn("HeroMore"),true);};
-            Click("Prev",()=>TurnPage(-1));
-            Click("Next",()=>TurnPage(1));
+            Click("Prev",()=>deck.Move(-1));
+            Click("Next",()=>deck.Move(1));
             Click("Find",()=>FindTasks(!Get<Border>("SearchPanel").IsVisible));
             Click("Compose",()=>Compose(!Get<DockPanel>("InputRow").IsVisible));
             Click("CloseInput",()=>Compose(false));
@@ -784,7 +790,7 @@ namespace Qingzhou {
                     Box("Search").Clear();Show("SearchPanel",false);
                     if(Input.Text==text || Input.Text.Length==0)Show("InputRow",false);
                     tabs[count>0?0:3].IsChecked=true;
-                    if(firstAdded!=null){feature=firstAdded;cardPage=0;}
+                    if(firstAdded!=null){feature=firstAdded;Get<CardStrip>("Deck").JumpToStart();}
                 }
                 Update();SaveQueue();
                 if(!silent && firstAdded!=null && List.IsVisible)List.ScrollIntoView(firstAdded);

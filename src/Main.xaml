@@ -323,7 +323,7 @@
       <Setter Property="Foreground" Value="#ECEEF1"/>
     </Style>
     <DataTemplate x:Key="MovieCard">
-      <Grid Margin="11,2,11,0">
+      <Grid Margin="7,2,7,0">
         <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="36"/><RowDefinition Height="27"/></Grid.RowDefinitions>
         <Border Background="#212327" CornerRadius="13">
           <Grid>
@@ -525,9 +525,8 @@
             <TextBlock Name="Section" FontWeight="SemiBold" FontSize="21" Foreground="#F1F1F4" VerticalAlignment="Center"/>
             <TextBlock Name="Count" FontSize="18" FontFamily="Segoe UI Semibold" Foreground="#A4A5AC" Margin="12,0,10,0" VerticalAlignment="Center"/>
             <StackPanel Name="Pager" Orientation="Horizontal">
-              <Button Name="Prev" Style="{StaticResource NightIcon}" Tag="&#xE76B;" ToolTip="上一组任务"/>
-              <TextBlock Name="PageNumber" Foreground="#B8BAC3" FontSize="12" VerticalAlignment="Center"/>
-              <Button Name="Next" Style="{StaticResource NightIcon}" Tag="&#xE76C;" ToolTip="下一组任务"/>
+              <Button Name="Prev" Style="{StaticResource NightIcon}" Tag="&#xE76B;" ToolTip="向左滚动 · 也可在卡片上滚动鼠标滚轮"/>
+              <Button Name="Next" Style="{StaticResource NightIcon}" Tag="&#xE76C;" ToolTip="向右滚动 · 也可在卡片上滚动鼠标滚轮"/>
             </StackPanel>
           </StackPanel>
         </DockPanel>
@@ -535,7 +534,53 @@
           <Grid>
             <Border Name="ColumnsHeader" Height="1" VerticalAlignment="Top"/>
             <Grid Name="Workbench" ClipToBounds="True">
-              <UniformGrid Name="Deck" Rows="1" Columns="3" Margin="-11,0" VerticalAlignment="Top"/>
+              <fx:CardStrip Name="Deck" Margin="-8,0" VerticalAlignment="Top" Background="Transparent" BorderThickness="0"
+                            ItemTemplate="{StaticResource MovieCard}" VirtualizingPanel.IsVirtualizing="True"
+                            VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                            ScrollViewer.HorizontalScrollBarVisibility="Hidden" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                            ScrollViewer.CanContentScroll="True">
+                <fx:CardStrip.Template>
+                  <ControlTemplate TargetType="fx:CardStrip">
+                    <ScrollViewer Name="PART_ScrollViewer" CanContentScroll="True" Background="Transparent" Focusable="False"
+                                  HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                      <ItemsPresenter/>
+                    </ScrollViewer>
+                  </ControlTemplate>
+                </fx:CardStrip.Template>
+                <fx:CardStrip.ItemsPanel>
+                  <ItemsPanelTemplate><VirtualizingStackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                </fx:CardStrip.ItemsPanel>
+                <fx:CardStrip.ItemContainerStyle>
+                  <Style TargetType="ListBoxItem">
+                    <Setter Property="Width" Value="{Binding Tag,RelativeSource={RelativeSource AncestorType=fx:CardStrip}}"/>
+                    <Setter Property="Template"><Setter.Value>
+                      <ControlTemplate TargetType="ListBoxItem">
+                        <Border Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Name="Outline" CornerRadius="13">
+                          <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Outline" Property="BorderBrush" Value="#C8F379"/></Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Setter.Value></Setter>
+                  </Style>
+                </fx:CardStrip.ItemContainerStyle>
+              </fx:CardStrip>
+              <Grid IsHitTestVisible="False" Visibility="{Binding Visibility,ElementName=Pager}">
+                <Grid.Resources>
+                  <Style TargetType="Rectangle">
+                    <Setter Property="Width" Value="38"/>
+                    <Setter Property="Fill">
+                      <Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#00101114"/><GradientStop Color="#101114" Offset="1"/>
+                      </LinearGradientBrush></Setter.Value>
+                    </Setter>
+                    <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+                  </Style>
+                </Grid.Resources>
+                <Rectangle IsEnabled="{Binding IsEnabled,ElementName=Next}" HorizontalAlignment="Right"/>
+                <Rectangle IsEnabled="{Binding IsEnabled,ElementName=Prev}" HorizontalAlignment="Left" RenderTransformOrigin=".5,.5" RenderTransform="-1,0,0,1,0,0"/>
+              </Grid>
         <ListBox Name="Rows" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
             VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" HorizontalContentAlignment="Stretch">
           <ListBox.ItemContainerStyle>
@@ -737,7 +782,12 @@
           <Button Name="NewVersion" DockPanel.Dock="Right" Visibility="Collapsed" Margin="0,1,12,0" Height="29" Padding="11,0" Tag="&#xE895;" FontSize="13" FontWeight="SemiBold"
                   Background="#F8D9C8" Foreground="#17321C" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
           <Button Name="Updates" DockPanel.Dock="Right" HorizontalAlignment="Right" Tag="&#xE895;" Content="检查更新" FontSize="13" Foreground="#C0C1C9" Padding="10,0" ToolTip="检查新版本或前往 GitHub"/>
-            <TextBlock Name="Mode" ToolTipService.ShowDuration="15000" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="18,0,0,0" Foreground="#A9ABB3" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,ElementName=Network}"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,8,0"
+                        ToolTip="每次暂停动画中的踏板断裂时累计一次，批量暂停也只计一次">
+              <TextBlock Foreground="#B8BBC6" FontSize="12" Text="已踩断刹车踏板数量：" VerticalAlignment="Center"/>
+              <TextBlock Name="BrokenCount" Text="0" FontFamily="Segoe UI Semibold" Foreground="#C8F379" FontSize="15" VerticalAlignment="Center"/>
+            </StackPanel>
+            <TextBlock Name="Mode" MaxWidth="176" ToolTipService.ShowDuration="15000" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="18,0,0,0" Foreground="#A9ABB3" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,ElementName=Network}"/>
           <Ellipse Width="7" Height="7" Name="Dot" Fill="#209969" Margin="0,0,10,0"/>
           <TextBlock Name="Network" Visibility="Collapsed" DockPanel.Dock="Right" FontSize="12" Foreground="#69776E" VerticalAlignment="Center" Margin="15,0,0,0"/>
           <Button Name="Undo" Foreground="#C8F379" DockPanel.Dock="Right" Content="撤销" Style="{StaticResource Quiet}" Visibility="Collapsed" ToolTip="恢复上次移除的任务  Ctrl+Z"/>
