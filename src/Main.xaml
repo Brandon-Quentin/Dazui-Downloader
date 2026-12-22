@@ -40,6 +40,12 @@
             <Trigger Property="Tag" Value="&#xE838;"><Setter TargetName="symbol" Property="Visibility" Value="Collapsed"/><Setter TargetName="folder" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="Tag" Value="&#xE768;"><Setter TargetName="symbol" Property="Visibility" Value="Collapsed"/><Setter TargetName="play" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="Name" Value="Act"><Setter TargetName="play" Property="Margin" Value="2,0,0,0"/></Trigger>
+            <Trigger Property="Name" Value="HeroFolder">
+              <Setter TargetName="folder" Property="Margin" Value="0"/>
+              <Setter TargetName="folder" Property="Stretch" Value="Uniform"/>
+              <Setter TargetName="folder" Property="Width" Value="19"/>
+              <Setter TargetName="folder" Property="Height" Value="16"/>
+            </Trigger>
             <Trigger Property="Name" Value="HeroAct">
               <Setter TargetName="pause" Property="Width" Value="56"/><Setter TargetName="pause" Property="Height" Value="56"/>
               <Setter TargetName="pause" Property="Margin" Value="0,0,9,0"/>
@@ -322,6 +328,12 @@
     <Style x:Key="NightIcon" TargetType="Button" BasedOn="{StaticResource Small}">
       <Setter Property="Foreground" Value="#ECEEF1"/>
     </Style>
+    <ControlTemplate x:Key="PosterTip" TargetType="ToolTip">
+      <Border CornerRadius="13" Padding="3" Background="#101114" BorderBrush="#474950" BorderThickness="1">
+        <fx:CoverPreview CornerRadius="9" RenderOptions.BitmapScalingMode="HighQuality"
+                         DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource TemplatedParent}}"/>
+      </Border>
+    </ControlTemplate>
     <DataTemplate x:Key="MovieCard">
       <Grid Margin="7,2,7,0">
         <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="36"/><RowDefinition Height="27"/></Grid.RowDefinitions>
@@ -329,19 +341,10 @@
           <Grid>
             <Path Data="{x:Static fx:CardStrip.LinkMark}" Width="28" Height="28" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
                   Stroke="#C8F379" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-            <fx:Artwork Source="{Binding CoverImage}" CornerRadius="13" Cursor="Hand" RenderOptions.BitmapScalingMode="HighQuality" ToolTipService.InitialShowDelay="360">
-                        <Border.ToolTip>
-                          <ToolTip Placement="Top" HorizontalOffset="10" HasDropShadow="False" IsHitTestVisible="False">
-                            <ToolTip.Template>
-                              <ControlTemplate TargetType="ToolTip">
-                                <Border CornerRadius="13" Padding="3" Background="#102B23" BorderBrush="#486259" BorderThickness="1">
-                                  <fx:CoverPreview CornerRadius="9" RenderOptions.BitmapScalingMode="HighQuality"
-                                      DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource TemplatedParent}}"/>
-                                </Border>
-                              </ControlTemplate>
-                            </ToolTip.Template>
-                          </ToolTip>
-                        </Border.ToolTip>
+            <fx:Artwork Name="CardPoster" Source="{Binding CoverImage}" CornerRadius="13" Cursor="Hand" RenderOptions.BitmapScalingMode="HighQuality" ToolTipService.InitialShowDelay="250" ToolTipService.BetweenShowDelay="0" ToolTipService.ShowDuration="2147483647">
+              <Border.ToolTip>
+                <ToolTip Placement="Top" HorizontalOffset="10" HasDropShadow="False" IsHitTestVisible="False" Template="{StaticResource PosterTip}"/>
+              </Border.ToolTip>
             </fx:Artwork>
             <Border CornerRadius="13" IsHitTestVisible="False">
               <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -378,6 +381,11 @@
           <TextBlock Text="{Binding Sub}" FontSize="13" Foreground="#B1B3BC" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
       </Grid>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding CoverImage}" Value="{x:Null}">
+          <Setter TargetName="CardPoster" Property="ToolTipService.IsEnabled" Value="False"/>
+        </DataTrigger>
+      </DataTemplate.Triggers>
     </DataTemplate>
   </Window.Resources>
   <Grid Name="Root" Background="#101114" ClipToBounds="True">
@@ -421,7 +429,7 @@
             </DockPanel>
             <TextBlock Name="HeroSpeed" Text="{Binding Speed}" Foreground="#E0E2E6" FontSize="14" Margin="0,9,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Speed}"/>
             <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-              <Button Name="HeroAct" Content="{Binding ActionText}" Tag="{Binding Icon}" ToolTip="{Binding Tip}" IsEnabled="{Binding ActionEnabled}"
+              <Button Name="HeroAct" Content="{Binding HeroAction}" Tag="{Binding Icon}" ToolTip="{Binding HeroTip}" IsEnabled="{Binding ActionEnabled}"
                       Foreground="#121315" FontSize="16" FontWeight="Bold" Background="#FAFAFC" MinWidth="144" Height="62" Padding="17,0,23,0"/>
               <Button Name="HeroFolder" AutomationProperties.Name="打开所在目录" Width="46" Height="46" Style="{StaticResource NightIcon}" Tag="&#xE838;" Margin="16,0,8,0" Background="#32FFFFFF" ToolTip="打开所在目录"/>
               <Button Name="HeroMore" AutomationProperties.Name="更多操作" Width="46" Height="46" Style="{StaticResource NightIcon}" Tag="&#xE712;" Background="#32FFFFFF" ToolTip="更多操作"/>
@@ -528,7 +536,7 @@
             <Button Name="SelectMode" Tag="&#xE762;" Content="多选" Style="{StaticResource Night}" ToolTip="勾选任务以批量处理，Ctrl+A 全选"/>
           <Button Name="Start" AutomationProperties.Name="全部开始" Height="40" Style="{StaticResource Night}" Tag="&#xE768;" Content="全部开始" ToolTip="全部开始 · 继续所有已暂停的任务"/>
           <Button Name="PauseAll" AutomationProperties.Name="全部暂停" Height="40" Style="{StaticResource Night}" Content="全部暂停" Tag="&#xE769;" ToolTip="全部暂停 · 保留已下载的分片"/>
-              <Button Name="RefreshPosters" Content="更新封面" Tag="&#xE72C;" Style="{StaticResource Night}" ToolTip="联网获取所有已完成 Pornhub 视频的原站封面，不重新下载视频。也可选中任务后右键更新。"/>
+              <Button Name="RefreshPosters" Content="更新封面" Tag="&#xE72C;" Style="{StaticResource Night}" ToolTip="联网更新已完成任务的网页封面，仅更新软件内预览。可选中任务后右键单独更新。"/>
               <Button Name="Clear" Content="清除已完成" Tag="&#xE74D;" Style="{StaticResource Night}" ToolTip="清除已完成任务，保留文件和下载历史"/>
               <Button Name="Orphans" AutomationProperties.Name="清理残留" Tag="&#xE75C;" Style="{StaticResource Night}" ToolTip="清理残留 · 检查已移出列表的任务留下的下载分片"/>
               <Button Name="Retry" AutomationProperties.Name="重试失败" Content="重试失败" Tag="&#xE72C;" Style="{StaticResource Night}" ToolTip="重试全部失败任务"/>
@@ -629,16 +637,7 @@
                               ToolTipService.ShowDuration="2147483647" BorderThickness="1" BorderBrush="#14000000" RenderOptions.BitmapScalingMode="HighQuality">
                         <Border.Background><ImageBrush ImageSource="{Binding CoverImage}" Stretch="UniformToFill"/></Border.Background>
                         <Border.ToolTip>
-                          <ToolTip Placement="Right" HorizontalOffset="10" HasDropShadow="False" IsHitTestVisible="False">
-                            <ToolTip.Template>
-                              <ControlTemplate TargetType="ToolTip">
-                                <Border CornerRadius="13" Padding="3" Background="#102B23" BorderBrush="#486259" BorderThickness="1">
-                                  <fx:CoverPreview CornerRadius="9" RenderOptions.BitmapScalingMode="HighQuality"
-                                      DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource TemplatedParent}}"/>
-                                </Border>
-                              </ControlTemplate>
-                            </ToolTip.Template>
-                          </ToolTip>
+                          <ToolTip Placement="Right" HorizontalOffset="10" HasDropShadow="False" IsHitTestVisible="False" Template="{StaticResource PosterTip}"/>
                         </Border.ToolTip>
                       </Border>
                     </Grid>
@@ -948,7 +947,7 @@
               <UniformGrid Columns="3" Margin="0,9,0,14">
                 <CheckBox Name="AddMetadata" Content="嵌入元数据" FontSize="13"/>
                 <CheckBox Name="AddChapters" Content="嵌入章节" FontSize="13"/>
-                <CheckBox Name="AddCover" Content="嵌入封面" FontSize="13"/>
+                <CheckBox Name="AddCover" Content="嵌入网页封面" ToolTip="仅用于新下载。部分格式或播放器可能不显示封面，不影响视频画质。" FontSize="13"/>
               </UniformGrid>
             </StackPanel>
             <Border Background="#F1F5F3" CornerRadius="8" Padding="12,8">

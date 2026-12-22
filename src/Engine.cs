@@ -64,7 +64,7 @@ namespace Qingzhou {
         public string Folder {get;set;} = "下载";
         public bool Daily {get;set;} = true;
         public bool MoveOnImport {get;set;} = true;
-        public DownloadOptions Defaults {get;set;} = new DownloadOptions();
+        public DownloadOptions Defaults {get;set;} = new DownloadOptions{Cover=true};
         public Config ForJob(Job job) {
             // Resume the same format and file name, including partial files from older versions.
             if(job.Options==null)
@@ -120,7 +120,7 @@ namespace Qingzhou {
     }
 
     internal static class Links {
-        static readonly Regex Url = new Regex(@"https?://[^\s<>""“”‘’《》【】。，、；｜]+",RegexOptions.IgnoreCase|RegexOptions.Compiled);
+        static readonly Regex Url = new Regex(@"https?://[^\s<>""“”’《》【】。，、；｜]+",RegexOptions.IgnoreCase|RegexOptions.Compiled);
         public static IEnumerable<string> Parse(string input) {
             foreach (Match match in Url.Matches(input ?? "")) {
                 string s = match.Value.TrimEnd('.',',',';', '\'', '！','？');
@@ -238,9 +238,7 @@ namespace Qingzhou {
             if(options.CanSubs && options.Get("Subs")!="off")
                 args.AddRange(new[]{"-o","subtitle:"+Path.Combine(temp.Replace("%","%%"),"captions.%(ext)s")});
             // Use the extractor's own session and thumbnail selection. Keep the file in the job sandbox.
-            if(IsPornHub(url))args.Add("--write-thumbnail");
-            if(IsPornHub(url) || (options.Cover && options.CanCover))
-                args.AddRange(new[]{"-o","thumbnail:"+Path.Combine(temp.Replace("%","%%"),"cover.%(ext)s")});
+            args.AddRange(new[]{"--write-thumbnail","-o","thumbnail:"+Path.Combine(temp.Replace("%","%%"),"cover.%(ext)s")});
             if(!c.Turbo) args.AddRange(new[]{"--sleep-interval","3","--max-sleep-interval","10"});
             if(c.Safari) args.AddRange(new[]{"--impersonate","safari"});
             return YtProcess(args,temp);
@@ -262,7 +260,7 @@ namespace Qingzhou {
 
         // Explicit refresh of an existing item. No download archive, media, subtitles or post-processing.
         internal static (string url,byte[] bytes) PosterOnly(Config c,string url,CancellationToken cancel){
-            if(!IsPornHub(url))throw new ArgumentException();
+            if(!Covers.Valid(url,out _))throw new ArgumentException();
             string temp=Path.Combine(Files.Temp,"qz-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temp);
             try{
@@ -315,9 +313,12 @@ namespace Qingzhou {
                 var r=Download(config,url,destination,cancel,report,temp,tag,meter,cover);
                 meter.FinishStream();
                 if(r.Error==null && !r.Skipped) {
-                    report(null,100,"正在校验");
                     try {
-                        r.Digest=Media.Verify(r.FileName,r.Duration,config.Defaults.Get("Mode")!="video",cancel,config.Defaults.AudioOnly);
+                        r.Digest=EmbedPoster(r,tag,temp,config.Defaults,cancel,report);
+                        if(r.Digest==null){
+                            report(null,100,"正在校验");
+                            r.Digest=Media.Verify(r.FileName,r.Duration,config.Defaults.Get("Mode")!="video",cancel,config.Defaults.AudioOnly);
+                        }
                         using(var input=File.OpenRead(archive)){
                             input.Seek(offset,SeekOrigin.Begin);
                             using(var reader=new StreamReader(input))r.ArchiveId=reader.ReadToEnd().Trim();
@@ -329,6 +330,52 @@ namespace Qingzhou {
                 return r;
             }
             finally { Files.CleanTemp(temp); }
+        }
+        // Only modify a fresh, job-owned output. Verify the remux before replacing it.
+        // A missing or malformed thumbnail must not turn a good video into a failed job.
+        static string EmbedPoster(Result result,string tag,string temp,DownloadOptions options,
+                                  CancellationToken cancel,Action<string,double,string> report){
+            string source=result.FileName;
+            if(!options.Cover || !options.CanCover || options.AudioOnly || string.IsNullOrEmpty(tag) ||
+               !Path.GetFileName(source).StartsWith(tag,StringComparison.Ordinal))return null;
+            string ext=Path.GetExtension(source).ToLowerInvariant();
+            if(ext!=".mp4" && ext!=".m4v" && ext!=".mov" && ext!=".mkv")return null;
+            string output=Path.Combine(Path.GetDirectoryName(source),tag+"poster-"+Guid.NewGuid().ToString("N")+ext);
+            try{
+                byte[] raw=Covers.Staged(temp);
+                if(raw==null)return null;
+                string root=Path.GetPathRoot(Path.GetFullPath(source));
+                if(root.Length==3 && new DriveInfo(root).AvailableFreeSpace<new FileInfo(source).Length+32L*1024*1024)return null;
+                byte[] jpg=Covers.Render(null,raw);
+                if(jpg==null)return null;
+                cancel.ThrowIfCancellationRequested();
+                string art=Path.Combine(temp,"poster.jpg");
+                File.WriteAllBytes(art,jpg);
+                string attach=ext==".mkv" ?
+                    "-map 0 -c copy -attach \""+art+"\" -metadata:s:t:0 mimetype=image/jpeg -metadata:s:t:0 filename=cover.jpg" :
+                    "-i \""+art+"\" -map 0 -map 1:v:0 -c copy -disposition:v:1 attached_pic";
+                var si=new ProcessStartInfo(Path.Combine(Files.Tools,"ffmpeg.exe"),
+                    "-nostdin -v error -xerror -n -protocol_whitelist file -i \""+source+"\" "+attach+" \""+output+"\""){
+                    UseShellExecute=false,CreateNoWindow=true
+                };
+                report(null,100,"正在嵌入网页封面");
+                using(var group=new ProcessGroup())
+                using(var p=Process.Start(si)){
+                    group.Attach(p);
+                    using(cancel.Register(group.Dispose))p.WaitForExit();
+                    cancel.ThrowIfCancellationRequested();
+                    if(p.ExitCode!=0)return null;
+                }
+                report(null,100,"正在校验");
+                string digest=Media.Verify(output,result.Duration,options.Get("Mode")!="video",cancel,false,requirePoster:true);
+                cancel.ThrowIfCancellationRequested();
+                File.Replace(output,source,null);
+                return digest;
+            }catch(OperationCanceledException){throw;}
+            catch(Exception){cancel.ThrowIfCancellationRequested();return null;}
+            finally{
+                try{File.Delete(output);}catch(IOException){}catch(UnauthorizedAccessException){}
+            }
         }
         // Called on the UI thread, once the worker has exited. Existing partial
         // downloads from earlier versions keep their original untagged paths.
@@ -350,7 +397,7 @@ namespace Qingzhou {
             var r=new Result();
             string last="", error="", httpStatus="";
             bool silent=false,receivedPoster=false;
-            bool nativePoster=IsPornHub(url) && cover!=null;
+            bool nativePoster=cover!=null;
             object gate=new object();
             DataReceivedEventHandler parse=(o,e)=>{
                 var s=e.Data?.Trim();

@@ -69,6 +69,9 @@ namespace Qingzhou {
         public string Bar => Tab==4?"#EA8376":Tab==2?"#C8F379":"#E0E1E5";
         public string Icon => Done?"\uE838":Tab==4?"\uE72C":CanStart?"\uE768":"\uE769";
         public string ActionText => Done?"定位":Tab==4?"重试":Tab==5?"继续":CanStart?"开始":"暂停";
+        internal bool StartsQueue => State=="待下载" || State=="已暂停";
+        public string HeroAction => StartsQueue?"全部开始":ActionText;
+        public string HeroTip => StartsQueue?"开始所有待下载和已暂停的任务":Tip;
         public string Tip => Done?"打开所在文件夹":State=="排队中"?"暂停排队":ActionText+"此任务";
         public event PropertyChangedEventHandler PropertyChanged;
         public void Progress(double percent,string speed="",string title=null) {
@@ -289,14 +292,7 @@ namespace Qingzhou {
                 lastClipboard=n;
             };
             Click("OpenDir",()=>OpenFolder(config.Destination()));
-            Click("Start",()=>{
-                if(!string.IsNullOrWhiteSpace(Input.Text) && !Input.IsVisible){Compose(true);Tell("输入框里还有未提交的链接，请先确认或清空。");return;}
-                if(!string.IsNullOrWhiteSpace(Input.Text) && !AddTyped()){
-                    if(previewItems!=null){afterStart=true;RenderImport();}return;
-                }
-                tabs[0].IsChecked=true;
-                Enqueue(rows.Where(x=>x.State=="待下载" || x.State=="已暂停"));
-            });
+            Click("Start",StartAll);
             Click("PauseAll",PauseAll);
             Click("RefreshPosters",()=>RefreshPosters(rows.Where(SupportsPoster).ToArray()));
             Click("Clear",()=>RemoveRows(r=>r.Done));
@@ -386,8 +382,16 @@ namespace Qingzhou {
         bool useList,selecting;
         System.Windows.Data.ListCollectionView cardView;
         Row feature;
+        void StartAll(){
+            if(!string.IsNullOrWhiteSpace(Input.Text) && !Input.IsVisible){Compose(true);Tell("输入框里还有未提交的链接，请先确认或清空。");return;}
+            if(!string.IsNullOrWhiteSpace(Input.Text) && !AddTyped()){
+                if(previewItems!=null){afterStart=true;RenderImport();}return;
+            }
+            tabs[0].IsChecked=true;
+            Enqueue(rows.Where(x=>x.StartsQueue));
+        }
         void RefreshStart(){
-            Btn("Start").IsEnabled=!pausingAll && (!string.IsNullOrWhiteSpace(Input.Text) || rows.Any(r=>r.State=="待下载" || r.State=="已暂停"));
+            Btn("Start").IsEnabled=!pausingAll && (!string.IsNullOrWhiteSpace(Input.Text) || rows.Any(r=>r.StartsQueue));
         }
         void Compose(bool open){
             Show("InputRow",open);
@@ -494,7 +498,10 @@ namespace Qingzhou {
                 if(b.Name=="CardAct"){AnimatePause(b);Act(r);}
                 else if(b.Name=="CardMore")ShowMenu(r,b);
             }));
-            Click("HeroAct",()=>{if(feature!=null)Act(feature);});
+            Click("HeroAct",()=>{
+                if(feature==null)return;
+                if(feature.StartsQueue)StartAll();else Act(feature);
+            });
             Click("HeroFolder",()=>{if(feature!=null)OpenTaskFolder(feature);});
             Click("HeroMore",()=>{if(feature!=null)ShowMenu(feature,Btn("HeroMore"));});
             Label("HeroTitle").MouseLeftButtonUp+=(s,e)=>{if(feature!=null)Details(feature);};

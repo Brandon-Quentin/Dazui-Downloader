@@ -134,7 +134,7 @@ namespace Qingzhou {
         }
         static double Seconds(string value)=>double.TryParse(value,NumberStyles.Float,CultureInfo.InvariantCulture,out double n)&&n>0?n:0;
         static bool HasPackets(Track t)=>long.TryParse(t.nb_read_packets,out var n) && n>0;
-        public static string Verify(string path,double expected,bool audio,CancellationToken token,bool audioOnly=false) {
+        public static string Verify(string path,double expected,bool audio,CancellationToken token,bool audioOnly=false,bool requirePoster=false) {
             token.ThrowIfCancellationRequested();
             if(!File.Exists(path) || new FileInfo(path).Length<=0)throw new InvalidDataException("完整性校验失败，找不到有效成品。");
             var si=new ProcessStartInfo(Path.Combine(Files.Tools,"ffprobe.exe"),
@@ -150,6 +150,8 @@ namespace Qingzhou {
                 p.WaitForExit();token.ThrowIfCancellationRequested();
                 if(p.ExitCode!=0 || faults>0)throw new InvalidDataException("完整性校验失败，媒体数据损坏或无法读取。");
                 var meta=Files.Json().Deserialize<Metadata>(output.GetAwaiter().GetResult());
+                if(requirePoster && !meta.streams.Any(t=>t.disposition!=null && t.disposition.TryGetValue("attached_pic",out int attached) && attached==1))
+                    throw new InvalidDataException("文件未包含网页封面。");
                 var video=meta.streams?.FirstOrDefault(t=>t.codec_type=="video" && t.width>0 && HasPackets(t) &&
                     (t.disposition==null || !t.disposition.TryGetValue("attached_pic",out int cover) || cover==0));
                 var sound=meta.streams?.FirstOrDefault(t=>t.codec_type=="audio" && HasPackets(t));

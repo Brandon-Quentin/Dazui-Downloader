@@ -12,7 +12,7 @@ using System.Windows.Media.Imaging;
 namespace Qingzhou {
     internal partial class Program {
         bool updatingCovers;
-        static bool SupportsPoster(Row r)=>r.State=="已完成" && Engine.IsPornHub(r.Url);
+        static bool SupportsPoster(Row r)=>r.State=="已完成" && Covers.Valid(r.Url,out _);
         async void RefreshPosters(Row[] selected){
             if(updatingCovers)return;
             var button=Btn("RefreshPosters");
@@ -73,7 +73,7 @@ namespace Qingzhou {
             }
         }
         public void RequestCover(string url,Config config,byte[] picture=null){
-            if(removedFromQueue || original || (cover!=null && !Engine.IsPornHub(Url)))return;
+            if(removedFromQueue || original)return;
             if(!Covers.Valid(url,out var uri)){
                 if(picture==null)return;
                 uri=null;
@@ -106,25 +106,58 @@ namespace Qingzhou {
     // Owned by the tooltip template. The recycled list row only retains the small bitmap.
     public sealed class CoverPreview : System.Windows.Controls.Border {
         int generation;
+        System.Windows.Window owner;
         public CoverPreview(){
-            Loaded+=(s,e)=>ShowPreview();
+            Loaded+=(s,e)=>{
+                var target=(TemplatedParent as System.Windows.Controls.ToolTip)?.PlacementTarget;
+                if(target!=null)owner=System.Windows.Window.GetWindow(target);
+                if(owner!=null){
+                    owner.SizeChanged+=Resize;
+                    owner.DpiChanged+=DpiChangedOnOwner;
+                }
+                InvalidateMeasure();
+                ShowPreview();
+            };
             DataContextChanged+=(s,e)=>{if(IsLoaded)ShowPreview();};
-            Unloaded+=(s,e)=>{generation++;Background=null;};
+            Unloaded+=(s,e)=>{
+                if(owner!=null){
+                    owner.SizeChanged-=Resize;
+                    owner.DpiChanged-=DpiChangedOnOwner;
+                    owner=null;
+                }
+                generation++;Background=null;
+            };
+        }
+        void Resize(object sender,System.Windows.SizeChangedEventArgs e)=>InvalidateMeasure();
+        void DpiChangedOnOwner(object sender,System.Windows.DpiChangedEventArgs e)=>InvalidateMeasure();
+        internal static System.Windows.Size Fit(double w,double h){
+            double unit=Math.Max(1,Math.Min(48,Math.Floor(Math.Min(w*.48/16,h*.54/9))));
+            return new System.Windows.Size(16*unit,9*unit);
+        }
+        protected override System.Windows.Size MeasureOverride(System.Windows.Size available){
+            var target=(TemplatedParent as System.Windows.Controls.ToolTip)?.PlacementTarget;
+            var window=owner ?? (target==null?null:System.Windows.Window.GetWindow(target));
+            double w=System.Windows.SystemParameters.WorkArea.Width,h=System.Windows.SystemParameters.WorkArea.Height;
+            if(window!=null && System.Windows.PresentationSource.FromVisual(window)!=null){
+                var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(window);
+                var center=window.PointToScreen(new System.Windows.Point(window.ActualWidth/2,window.ActualHeight/2));
+                var area=System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)center.X,(int)center.Y)).WorkingArea;
+                w=Math.Min(window.ActualWidth,area.Width/dpi.DpiScaleX);
+                h=Math.Min(window.ActualHeight,area.Height/dpi.DpiScaleY);
+            }
+            return Fit(w,h);
         }
         async void ShowPreview(){
             int current=++generation;
             Background=null;
             if(!(DataContext is Row row) || row.CoverImage==null)return;
             var fallback=row.CoverImage;
+            Display(fallback);
             var image=await Task.Run(()=>Covers.Preview(row.Url));
-            if(current==generation && IsLoaded && DataContext==row)Display(image ?? fallback);
+            if(current==generation && IsLoaded && DataContext==row && image!=null &&
+               (image.PixelWidth>=fallback.PixelWidth || image.PixelHeight>=fallback.PixelHeight))Display(image);
         }
         void Display(BitmapSource image){
-            var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(this);
-            double native=1/Math.Max(dpi.DpiScaleX,dpi.DpiScaleY);
-            double scale=Math.Min(native,Math.Min(448.0/image.PixelWidth,360.0/image.PixelHeight));
-            Width=Math.Max(1,image.PixelWidth*scale);
-            Height=Math.Max(1,image.PixelHeight*scale);
             Background=new System.Windows.Media.ImageBrush(image){Stretch=System.Windows.Media.Stretch.Uniform};
         }
     }
@@ -132,7 +165,7 @@ namespace Qingzhou {
     internal static class Covers {
         static readonly SemaphoreSlim slots=new SemaphoreSlim(2);
         static readonly string dir=Path.Combine(Files.Data,"封面");
-        const int limit=4*1024*1024;
+        const int limit=8*1024*1024;
 
         internal static bool Valid(string url,out Uri uri){
             return Uri.TryCreate(url,UriKind.Absolute,out uri) && uri.Scheme=="https" &&
@@ -175,11 +208,7 @@ namespace Qingzhou {
             return null;
         }
         internal static BitmapImage Preview(string link){
-            if(Engine.IsPornHub(link)){
-                var image=Cached(Cache(link,".site"),0) ?? Cached(Cache(link,".frame"),0);
-                if(image!=null)return image;
-            }
-            return Cached(Cache(link),0);
+            return Cached(Cache(link,".site"),0) ?? Cached(Cache(link,".frame"),0) ?? Cached(Cache(link),0);
         }
         static BitmapImage Cached(string path,int width=192){
             try{
@@ -201,7 +230,7 @@ namespace Qingzhou {
             try{
                 return await Task.Run(()=>{
                     bool ph=Engine.IsPornHub(link);
-                    string path=Cache(link,ph?".site":"");
+                    string path=Cache(link,".site");
                     // A real download can upgrade artwork created by the old 192px cache.
                     var cached=Cached(path);
                     if(!refresh && cached!=null && picture==null && uri==null)return cached;
@@ -213,12 +242,12 @@ namespace Qingzhou {
                     if(jpg==null){
                         if(refresh)return null;
                         if(cached!=null)return cached;
-                        if(ph){
-                            path=Cache(link,".frame");
-                            if(Cached(path) is BitmapImage frame)return frame;
-                        }
+                        path=Cache(link,".frame");
+                        if(Cached(path) is BitmapImage frame)return frame;
+                        if(!ph && Cached(Cache(link)) is BitmapImage legacy)return legacy;
                         if(file!=null && File.Exists(Files.Absolute(file))){
-                            if(ph)jpg=Render(Files.Absolute(file),null,30);
+                            jpg=Render(Files.Absolute(file),null,0,true);
+                            if(ph && jpg==null)jpg=Render(Files.Absolute(file),null,30);
                             if(jpg==null)jpg=Render(Files.Absolute(file),null);
                         }
                         if(jpg==null)return ph?Cached(Cache(link)):null;
@@ -233,7 +262,7 @@ namespace Qingzhou {
                     try{
                         SavePicture(path,jpg);
 
-                        if(ph && path.EndsWith(".site.jpg")){
+                        if(path.EndsWith(".site.jpg")){
                             File.Delete(Cache(link));
                             File.Delete(Cache(link,".frame"));
                         }
@@ -274,14 +303,14 @@ namespace Qingzhou {
                 }
             }
         }
-        internal static byte[] Render(string file,byte[] picture,int seek=0){
+        internal static byte[] Render(string file,byte[] picture,int seek=0,bool embedded=false){
             if(file==null && picture==null)return null;
             // Preserve JPEG artwork at its original quality when it already fits the preview cache.
             if(picture!=null && picture.Length>=4 && picture.Length<=limit &&
                 picture[0]==0xff && picture[1]==0xd8 && picture[2]==0xff){
                 using(var inputStream=new MemoryStream(picture)){
                     var frame=BitmapFrame.Create(inputStream,BitmapCreateOptions.IgnoreColorProfile,BitmapCacheOption.None);
-                    if(frame.PixelWidth<=1280 && frame.PixelHeight<=960 && frame.PixelWidth>1 && frame.PixelHeight>1)
+                    if(frame.PixelWidth<=2560 && frame.PixelHeight<=2560 && frame.PixelWidth>1 && frame.PixelHeight>1)
                         return picture;
                 }
             }
@@ -290,9 +319,9 @@ namespace Qingzhou {
             string input=file==null?"-protocol_whitelist pipe -f "+(avif?"mov":"image2pipe")+" -i pipe:0":
                 (seek>0?"-ss "+seek+" ":"")+"-protocol_whitelist file -i \""+file+"\"";
             var info=new ProcessStartInfo(Path.Combine(Files.Tools,"ffmpeg.exe"),
-                "-nostdin -loglevel quiet -threads 1 "+input+" -an -sn -frames:v 1 -vf "+
-                "scale='min(iw,1280)':'min(ih,960)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1"+
-                (file==null?"":",thumbnail=12")+" -threads 1 -c:v mjpeg -q:v 2 -f image2pipe pipe:1"){
+                "-nostdin -loglevel quiet -threads 1 "+input+(embedded?" -map 0:v:disp:attached_pic":"")+" -an -sn -frames:v 1 -vf "+
+                "scale='min(iw,2560)':'min(ih,2560)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1"+
+                (file==null || embedded?"":",thumbnail=12")+" -threads 1 -c:v mjpeg -q:v 2 -f image2pipe pipe:1"){
                 UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true
             };
             using(var process=Process.Start(info))
@@ -305,7 +334,7 @@ namespace Qingzhou {
                 }
                 process.WaitForExit();
                 read.GetAwaiter().GetResult();
-                return process.ExitCode==0 && buffer.Length>0?buffer.ToArray():null;
+                return process.ExitCode==0 && buffer.Length>0 && buffer.Length<=limit?buffer.ToArray():null;
             }
         }
     }

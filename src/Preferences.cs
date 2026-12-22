@@ -55,7 +55,7 @@ namespace Qingzhou {
                 if(Get("Mode")=="video")return "仅视频";
                 if(Get("Container")!="auto")return Get("Container").ToUpperInvariant();
                 if(Get("Strategy")=="best")return "最佳";
-                return (Values!=null && Values.Count>0) || Cover || Chapters || Metadata?"自定义":"自动";
+                return (Values!=null && Values.Count>0) || !Cover || Chapters || Metadata?"自定义":"自动";
             }
         }
 
@@ -153,7 +153,7 @@ namespace Qingzhou {
             }else{
                 string ext=Get("Container");
                 if(ext=="auto"){
-                    if(Get("Subs")!="off" || Cover)ext="mkv";
+                    if(Get("Subs")!="off")ext="mkv";
                     else args.AddRange(new[]{"--merge-output-format","mp4"});
                 }
                 if(ext!="auto")args.AddRange(new[]{"--merge-output-format",ext,"--remux-video",ext});
@@ -166,7 +166,7 @@ namespace Qingzhou {
                     if(ext=="webm")args.AddRange(new[]{"--convert-subs","vtt"});
                 }
             }
-            if(Cover && CanCover)args.Add("--embed-thumbnail");
+            if(AudioOnly && Cover && CanCover)args.Add("--embed-thumbnail");
             if(Metadata)args.Add("--embed-metadata");
             if(Metadata || Chapters)args.AddRange(new[]{Chapters?"--embed-chapters":"--no-embed-chapters","--no-embed-info-json"});
             if(Get("Rate")!="off")args.AddRange(new[]{"--limit-rate",Get("Rate")});
@@ -199,7 +199,7 @@ namespace Qingzhou {
                 Show("OptionsBody",true);Show("Overlay",true);
                 Btn("Dismiss").Focus();
             });
-            Click("ResetOptions",()=>LoadOptions(new DownloadOptions()));
+            Click("ResetOptions",()=>LoadOptions(new DownloadOptions{Cover=true}));
             Click("SaveOptions",()=>{
                 var before=config.Defaults;
                 config.Defaults=ReadOptions();
