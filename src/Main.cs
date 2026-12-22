@@ -520,7 +520,7 @@ namespace Qingzhou {
             Click("HeroFolder",()=>{if(feature!=null)OpenTaskFolder(feature);});
             Click("HeroMore",()=>{if(feature!=null)ShowMenu(feature,Btn("HeroMore"));});
             Label("HeroTitle").MouseLeftButtonUp+=(s,e)=>{if(feature!=null)Details(feature);};
-            Get<Grid>("Feature").MouseRightButtonUp+=(s,e)=>{if(feature!=null)ShowMenu(feature,Btn("HeroMore"),true);};
+            Get<StackPanel>("Showcase").MouseRightButtonUp+=(s,e)=>{if(feature!=null)ShowMenu(feature,Btn("HeroMore"),true);};
             Click("Prev",()=>deck.Move(-1));
             Click("Next",()=>deck.Move(1));
             Click("Find",()=>FindTasks(!Get<Border>("SearchPanel").IsVisible));

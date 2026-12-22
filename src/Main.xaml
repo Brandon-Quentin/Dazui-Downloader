@@ -369,17 +369,11 @@
             </Border>
             <Grid Margin="15,0,12,10" VerticalAlignment="Bottom">
               <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="60"/></Grid.ColumnDefinitions>
-              <StackPanel VerticalAlignment="Bottom" Margin="0,0,3,6">
-                <TextBlock Text="{Binding Percent}" FontFamily="Segoe UI Semibold" FontSize="15" Foreground="White" Margin="0,0,0,7"/>
-                <ProgressBar Height="4" Maximum="1" Value="{Binding Fraction,Mode=OneWay}" Background="#6BFFFFFF" Foreground="{Binding Bar}">
-                  <ProgressBar.Template>
-                    <ControlTemplate TargetType="ProgressBar"><Grid>
-                      <Border Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="2"/>
-                      <Border Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="2"/>
-                    </Grid></ControlTemplate>
-                  </ProgressBar.Template>
-                </ProgressBar>
-              </StackPanel>
+              <DockPanel VerticalAlignment="Bottom" Margin="0,0,3,6" IsHitTestVisible="False">
+                <TextBlock Text="{Binding Percent}" FontFamily="Segoe UI Semibold" FontSize="13" Foreground="White"
+                           Width="46" VerticalAlignment="Bottom" Margin="0,0,1,-3"/>
+                <fx:ProgressStrip Height="22" Fraction="{Binding Fraction}" Ink="{Binding Bar}" State="{Binding State}" SnapsToDevicePixels="False"/>
+              </DockPanel>
               <Button Name="CardAct" Grid.Column="1" Width="50" Height="50" Foreground="#101114" Padding="0" Background="#F6FFFFFF"
                       HorizontalAlignment="Right" Tag="{Binding Icon}" IsEnabled="{Binding ActionEnabled}" AutomationProperties.Name="{Binding ActionText}" ToolTip="{Binding Tip}"/>
             </Grid>
@@ -405,7 +399,7 @@
     <Grid.RowDefinitions><RowDefinition Name="MastHeight" Height="380"/><RowDefinition/></Grid.RowDefinitions>
     <Grid Name="Mast">
       <Grid Name="Feature" Visibility="Collapsed" ClipToBounds="True">
-        <Grid Name="Backdrop" Cursor="Hand" Margin="325,0,0,0">
+        <Grid Name="Backdrop" IsHitTestVisible="False" Margin="325,0,0,0">
           <Grid.Background>
             <RadialGradientBrush Center=".78,.36" GradientOrigin=".78,.36" RadiusX=".63" RadiusY=".9">
               <GradientStop Color="#415649"/><GradientStop Color="#222C32" Offset=".55"/><GradientStop Color="#101114" Offset="1"/>

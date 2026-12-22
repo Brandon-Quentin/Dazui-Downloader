@@ -792,7 +792,7 @@ namespace Qingzhou {
         static readonly Brush rest=Motion.Paint("#52FFFFFF");
         protected override void OnRender(DrawingContext c){
             double w=ActualWidth,h=Math.Min(3,ActualHeight);if(h<1 || w<5)return;
-            bool showCar=w>=62 && (State=="下载中" || State=="已暂停" || State=="暂停中");
+            bool showCar=w>=62 && (State=="排队中" || State=="下载中" || State=="已暂停" || State=="暂停中");
             double y=showCar?ActualHeight-h:(ActualHeight-h)/2;
             double progress=Motion.Clamp(Position);
             c.DrawRoundedRectangle(rest,null,new Rect(0,y,w,h),h/2,h/2);
@@ -1039,8 +1039,7 @@ namespace Qingzhou {
                 while(src is Visual && src!=win){
                     if(src is ButtonBase)return;
                     if(src is FrameworkElement origin){
-                        if(origin.Name=="Backdrop")origin=Get<Artwork>("HeroPoster");
-                        if(origin is Artwork || origin.Name=="Poster"){
+                        if(origin.Name=="CardPoster" || origin.Name=="Poster"){
                             if(origin.DataContext is Row row && row.CoverImage!=null){
                                 var visual=(origin as Border)?.Background as ImageBrush;
                                 var image=visual?.ImageSource as BitmapSource ?? row.CoverImage;
