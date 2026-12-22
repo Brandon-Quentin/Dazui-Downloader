@@ -254,12 +254,12 @@ namespace Qingzhou {
             });
             win.PreviewKeyDown+=Keys;
             win.PreviewDragOver+=(s,e)=>{
-                e.Effects=(!Modal && (e.Data.GetDataPresent(DataFormats.FileDrop)||e.Data.GetDataPresent(DataFormats.UnicodeText))) ? DragDropEffects.Copy:DragDropEffects.None;
+                e.Effects=(!Modal && !photoStage.IsVisible && (e.Data.GetDataPresent(DataFormats.FileDrop)||e.Data.GetDataPresent(DataFormats.UnicodeText))) ? DragDropEffects.Copy:DragDropEffects.None;
                 e.Handled=true;
             };
             win.PreviewDrop+=(s,e)=>{
                 e.Handled=true;
-                if(Modal) return;
+                if(Modal || photoStage.IsVisible) return;
                 if(e.Data.GetData(DataFormats.FileDrop) is string[] files) ImportFiles(files);
                 else if(e.Data.GetData(DataFormats.UnicodeText) is string text) Add(text);
             };
@@ -419,6 +419,7 @@ namespace Qingzhou {
             bool gallery=tab==0 && !useList && !searching && !selection && !editing;
             int count=List.Items.Count;
             bool show=gallery && count!=0;
+            Show("ActivityHost",!editing && !searching && !selection);
             Show("MarkAll",!gallery);
             Show("ViewMode",tab==0 && !searching && !editing && count>0 && !selecting);
             Show("SelectMode",tab==0 && count>0 && !searching && !editing && !useList);
@@ -511,6 +512,7 @@ namespace Qingzhou {
             else OpenFolder(r.Data.Folder!=null?Files.Absolute(r.Data.Folder):config.Destination(r.Data.AddedDay));
         }
         void SetupWorkspace() {
+            SetupSurfaces();
             SetupBoard();
             Label("VersionLabel").Text="当前版本    v"+Release.Version+"    ·    Windows x64";
             Btn("Updates").ToolTip="当前版本 v"+Release.Version+"，检查更新或前往 GitHub";
@@ -628,6 +630,7 @@ namespace Qingzhou {
         void UpdateSpeed() {
             double rate=active.Keys.Sum(r=>r.BytesPerSecond);
             Label("TotalRate").Text=Transfer.Format(rate);
+            island?.Live(active.Count,pending.Count,Label("TotalRate").Text,active.Keys.FirstOrDefault()?.CoverImage);
             Label("Mode").Text=config.Turbo?$"{(scheduler.Auto?"自适应":"固定")}  {scheduler.Slots}任务 × {scheduler.Threads}分片":"标准模式";
             if(!Busy && speeds.Count==0)Plot(0);
         }
@@ -684,6 +687,10 @@ namespace Qingzhou {
             }
         }
         void Keys(object sender,KeyEventArgs e) {
+            if(photoStage.IsVisible && !Modal && e.Key!=Key.System){
+                if(e.Key==Key.Escape || e.Key==Key.Space || e.Key==Key.Enter)photoStage.ClosePhoto();
+                e.Handled=true;return;
+            }
             if(Modal) { if(e.Key==Key.Escape) {CloseModal();e.Handled=true;}return; }
             var search=Box("Search");
             if(e.Key==Key.Escape){
@@ -814,6 +821,7 @@ namespace Qingzhou {
             if(dupes>0) notes.Add("队列重复 "+dupes+" 项");
             if(problems>0) notes.Add(problems+" 项未移动，"+issue);
             Tell(string.Join("  ·  ",notes),problems>0);
+            if(count>0)island?.Notify(0,count);
             return problems==0;
         }
         void Act(Row r) {
@@ -958,6 +966,7 @@ namespace Qingzhou {
                 else {r.Set("失败",ex.Message);failed++;}
             } finally {
                 active.Remove(r);source.Dispose();r.Meter=null;
+                if(!closing && (r.State=="已完成" || r.State=="失败"))island?.Notify(r.Tab);
                 bool wasPaused=pausingAll;
                 if(active.Count==0)pausingAll=false;
                 Pump();

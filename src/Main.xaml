@@ -384,13 +384,13 @@
     <Grid.RowDefinitions><RowDefinition Name="MastHeight" Height="380"/><RowDefinition/></Grid.RowDefinitions>
     <Grid Name="Mast">
       <Grid Name="Feature" Visibility="Collapsed" ClipToBounds="True">
-        <Grid Name="Backdrop" Margin="325,0,0,0">
+        <Grid Name="Backdrop" Cursor="Hand" Margin="325,0,0,0">
           <Grid.Background>
             <RadialGradientBrush Center=".78,.36" GradientOrigin=".78,.36" RadiusX=".63" RadiusY=".9">
               <GradientStop Color="#415649"/><GradientStop Color="#222C32" Offset=".55"/><GradientStop Color="#101114" Offset="1"/>
             </RadialGradientBrush>
           </Grid.Background>
-          <fx:Artwork Source="{Binding CoverImage}" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <fx:Artwork Name="HeroPoster" Source="{Binding CoverImage}" RenderOptions.BitmapScalingMode="HighQuality"/>
           <Rectangle>
             <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
               <GradientStop Color="#101114"/><GradientStop Color="#F5101114" Offset=".26"/>
@@ -614,7 +614,7 @@
                       <Border CornerRadius="7" Name="Sleeve" Background="#EBEFED"/>
                       <Path Margin="28,6,0,0" Name="Film" Stroke="#6F8880" StrokeThickness="1.55" StrokeLineJoin="Round" Data="M10 13 Q10 11 12 11 H28 Q30 11 30 13 V27 Q30 29 28 29 H12 Q10 29 10 27Z M14 11V29 M26 11V29 M10 17 H14 M10 23 H14 M26 17 H30 M26 23 H30"/>
                       <Path Margin="28,6,0,0" Name="Glyph" Fill="#6F8880" Data="M18 16 L24 20 L18 24 Z"/>
-                      <Border CornerRadius="7" Name="Poster" ToolTipService.InitialShowDelay="250" ToolTipService.BetweenShowDelay="0"
+                      <Border CornerRadius="7" Name="Poster" Cursor="Hand" ToolTipService.InitialShowDelay="250" ToolTipService.BetweenShowDelay="0"
                               ToolTipService.ShowDuration="2147483647" BorderThickness="1" BorderBrush="#14000000" RenderOptions.BitmapScalingMode="HighQuality">
                         <Border.Background><ImageBrush ImageSource="{Binding CoverImage}" Stretch="UniformToFill"/></Border.Background>
                         <Border.ToolTip>
@@ -796,6 +796,12 @@
         </DockPanel>
       </Grid>
     </Border>
+    <Grid Grid.RowSpan="2" Name="ActivityHost">
+      <fx:ActivityIsland Name="Island" Width="388" Height="94" Margin="0,61,0,0" RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Top"
+                       Visibility="Collapsed" Cursor="Hand" Focusable="True" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+    </Grid>
+    <fx:PhotoStage Name="Photo" RenderOptions.BitmapScalingMode="HighQuality" Grid.RowSpan="2" Visibility="Collapsed" Focusable="True" Cursor="Hand" ClipToBounds="True"
+                   shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="封面大图，单击、上下拖动或按 Esc 返回"/>
     <Grid Grid.RowSpan="2" Name="Overlay" Visibility="Collapsed" Background="#8310211E" shell:WindowChrome.IsHitTestVisibleInChrome="True">
       <Border Name="ModalCard" CornerRadius="19" Background="White" Width="558" VerticalAlignment="Center" Padding="26,21,26,22">
 

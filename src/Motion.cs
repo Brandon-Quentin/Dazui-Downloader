@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Input;
+using System.Linq;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Markup;
@@ -659,7 +661,396 @@ namespace Qingzhou {
         }
     }
 
+    // Both surfaces can reverse while moving. Start from the current animated
+    // value and keep the destination as the base value after the clock stops.
+    internal static class SurfaceMotion {
+        sealed class Spring : EasingFunctionBase {
+            public bool Gentle;
+            protected override Freezable CreateInstanceCore()=>new Spring{Gentle=Gentle};
+            protected override double EaseInCore(double t){
+                double a=7.8*t,b=(Gentle?5.1:9.1)*t;
+                return t>=1?1:1-Math.Exp(-a)*(Math.Cos(b)+a/b*Math.Sin(b));
+            }
+        }
+        public static void To(FrameworkElement view,DependencyProperty key,double end,double ms,Action finish=null){
+            double start=(double)view.GetValue(key);
+            view.BeginAnimation(key,null);
+            view.SetValue(key,end);
+            if(!Motion.Enabled || Math.Abs(end-start)<.001){finish?.Invoke();return;}
+            var a=new DoubleAnimation(start,end,TimeSpan.FromMilliseconds(ms)){
+                EasingFunction=new Spring{Gentle=view is PhotoStage,EasingMode=EasingMode.EaseIn},FillBehavior=FillBehavior.Stop
+            };
+            if(finish!=null)a.Completed+=(s,e)=>finish();
+            view.BeginAnimation(key,a);
+        }
+        public static FormattedText Text(Visual view,string text,double size,Brush ink,double width,bool bold=false){
+            return new FormattedText(text,System.Globalization.CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,
+                new Typeface(new FontFamily("Segoe UI, Microsoft YaHei UI"),FontStyles.Normal,
+                    bold?FontWeights.SemiBold:FontWeights.Normal,FontStretches.Normal),
+                size,ink,VisualTreeHelper.GetDpi(view).PixelsPerDip){
+                MaxTextWidth=width,MaxLineCount=1,Trimming=TextTrimming.CharacterEllipsis
+            };
+        }
+    }
+
+    // One compact live activity. Brief results temporarily expand the same
+    // surface; rapid completions share a summary instead of stacking popups.
+    public sealed class ActivityIsland : ButtonBase {
+        static readonly DependencyProperty Presence=Level("Presence"),Expansion=Level("Expansion"),Change=Level("Change"),Wave=Level("Wave");
+        static DependencyProperty Level(string name)=>DependencyProperty.Register(name,typeof(double),typeof(ActivityIsland),
+            new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
+        static readonly Brush lime=Motion.Paint("#C8F379"),red=Motion.Paint("#FF937B"),muted=Motion.Paint("#BDBFC7");
+        static readonly Brush shade=Motion.Paint("#18000000"),button=Motion.Paint("#262629");
+        static readonly Pen hair=Motion.Line(Motion.Paint("#424348"),1);
+        static readonly Geometry arrow=Motion.Shape("M0,-8 V5 M-5,-.5 L0,5 5,-.5 M-6,9 H6");
+        static readonly Geometry tick=Motion.Shape("M-7,0 L-2,5 8,-6");
+        static readonly Geometry error=Motion.Shape("M0,-7 V2 M0,6 V6.5");
+        static readonly Geometry plus=Motion.Shape("M-7,0 H7 M0,-7 V7");
+        static readonly Geometry next=Motion.Shape("M-2,-5 L3,0 -2,5");
+        readonly System.Windows.Threading.DispatcherTimer timer=new System.Windows.Threading.DispatcherTimer();
+        int running,waiting,added,completed,failed,notice=-1;
+        string speed="";
+        bool wide,present,playing;
+        ImageBrush cover;
+        FormattedText small,title,line;
+        static readonly Pen ring=Motion.Line(lime,1.6),download=Motion.Line(lime,1.65),
+            mark=Motion.Line(Brushes.Black,2.25),chevron=Motion.Line(Brushes.White,1.7);
+        Rect bounds;
+        int display=-1;
+        internal int Destination=>notice<0?2:notice;
+        public ActivityIsland(){
+            timer.Tick+=(s,e)=>ClearNotice();
+            Unloaded+=(s,e)=>timer.Stop();
+            IsVisibleChanged+=(s,e)=>Waveform();
+            IsEnabledChanged+=(s,e)=>Waveform();
+            MouseEnter+=(s,e)=>Refresh();
+            MouseLeave+=(s,e)=>Refresh();
+            IsKeyboardFocusedChanged+=(s,e)=>Refresh();
+        }
+        void Waveform(){
+            bool play=Motion.Enabled && IsVisible && IsEnabled && running>0 && !wide && speed!="0 KiB/s" && notice<0;
+            if(playing==play)return;
+            playing=play;
+            if(!play){BeginAnimation(Wave,null);return;}
+            var sweep=new DoubleAnimation(0,2*Math.PI,TimeSpan.FromSeconds(1.6)){RepeatBehavior=RepeatBehavior.Forever};
+            Timeline.SetDesiredFrameRate(sweep,30);
+            BeginAnimation(Wave,sweep);
+        }
+        internal void Live(int count,int pending,string rate,BitmapSource image=null){
+            if(count==running && pending==waiting && rate==speed && image==cover?.ImageSource)return;
+            if(cover?.ImageSource!=image)cover=image==null?null:new ImageBrush(image){Stretch=Stretch.UniformToFill};
+            running=count;waiting=pending;speed=rate;
+            Refresh();
+        }
+        internal void Notify(int tab,int count=1){
+            if(tab==0){added+=count;completed=failed=0;notice=0;}
+            else{
+                added=0;
+                if(tab==4)failed+=count;else completed+=count;
+                notice=failed>0?4:3;
+            }
+            timer.Stop();
+            timer.Interval=TimeSpan.FromMilliseconds(notice==4?3900:2350);
+            timer.Start();
+            Refresh(true);
+        }
+        internal void ClearNotice(){
+            timer.Stop();
+            added=completed=failed=0;notice=-1;
+            Refresh(true);
+        }
+        void Refresh(bool changed=false){
+            bool show=notice>=0 || running>0;
+            bool expand=show && (notice>=0 || IsMouseOver || IsKeyboardFocused);
+            if(show){
+                Visibility=Visibility.Visible;
+                display=notice;
+                string heading,sub;
+                if(notice==0){heading="已加入 "+added+" 项";sub="查看下载队列";}
+                else if(notice==4){heading=failed+" 项下载失败";sub=(completed>0?"完成 "+completed+" 项  ·  ":"")+"查看失败任务";}
+                else if(notice==3){heading=completed+" 项下载完成";sub="查看已完成任务";}
+                else {heading=running+" 项正在下载";sub=speed+(waiting>0?"  ·  排队 "+waiting+" 项":"");}
+                small=SurfaceMotion.Text(this,speed=="0 KiB/s"?"下载中 "+running+" 项":speed,14,Brushes.White,103,true);
+                title=SurfaceMotion.Text(this,heading,16,Brushes.White,215,true);
+                line=SurfaceMotion.Text(this,sub,13,muted,218);
+                System.Windows.Automation.AutomationProperties.SetName(this,heading+"，"+sub);
+                InvalidateVisual();
+            }
+            if(present!=show){
+                present=show;
+                IsHitTestVisible=show;
+                SurfaceMotion.To(this,Presence,show?1:0,show?420:320,()=>{
+                    if(!present)Visibility=Visibility.Collapsed;
+                });
+            }
+            if(wide!=expand){
+                wide=expand;
+                SurfaceMotion.To(this,Expansion,expand?1:0,expand?470:385);
+            }
+            Waveform();
+            if(changed && show){
+                BeginAnimation(Change,null);SetValue(Change,0d);
+                SurfaceMotion.To(this,Change,1,360);
+            }
+        }
+        protected override HitTestResult HitTestCore(PointHitTestParameters p)=>
+            bounds.Contains(p.HitPoint)?new PointHitTestResult(this,p.HitPoint):null;
+        protected override void OnRender(DrawingContext dc){
+            double p=(double)GetValue(Presence),w=(double)GetValue(Expansion),c=(double)GetValue(Change);
+            if(p<=0 || title==null)return;
+            double k=Motion.Clamp(w),width=52+(126+152*w)*p,height=13+(25+38*w)*p;
+            double x=(ActualWidth-width)/2,y=5+6*(1-p),mid=y+height/2,r=height*.5-8*k;
+            bounds=new Rect(x,y,width,height);
+            dc.PushOpacity(Motion.Clamp(p*1.6));
+            for(int i=3;i>=1;i--)dc.DrawRoundedRectangle(shade,null,
+                new Rect(x-i*1.6,y+3-i,width+i*3.2,height+i*2),r+i,r+i);
+            dc.DrawRoundedRectangle(Brushes.Black,hair,bounds,r,r);
+            dc.PushClip(new RectangleGeometry(bounds,r,r));
+            dc.PushOpacity(Motion.Ease((p-.22)/.68));
+            var accent=display==4?red:lime;
+            double cx=x+22+15*k;
+            dc.PushTransform(new TranslateTransform(cx,mid));
+            double z=(1+.38*k)*(display<0?1:.65+.35*c);
+            dc.PushTransform(new ScaleTransform(z,z));
+            if(display<0 && cover!=null)dc.DrawRoundedRectangle(cover,null,new Rect(-13,-13,26,26),6,6);
+            else{
+                dc.DrawEllipse(display<0?null:accent,display<0?ring:null,new Point(),12,12);
+                dc.DrawGeometry(null,display<0?download:mark,display<0?arrow:display==0?plus:display==3?tick:error);
+            }
+            dc.Pop();dc.Pop();
+            dc.PushOpacity(1-Motion.Ease(k/.58));
+            if(running>0)dc.DrawText(small,new Point(ActualWidth/2-small.Width/2,mid-small.Height/2));
+            dc.Pop();
+            if(k>0){
+                dc.PushOpacity(Motion.Ease((k-.18)/.69)*(display<0?1:Motion.Clamp(c)));
+                double dy=display<0?0:8*(1-c);
+                dc.DrawText(title,new Point(cx+32,mid-22+dy));
+                dc.DrawText(line,new Point(cx+32,mid+3+dy));
+                dc.Pop();
+            }
+            dc.PushTransform(new TranslateTransform(x+width-24-8*k,mid));
+            if(k<1){
+                dc.PushOpacity(1-k);
+                double phase=(double)GetValue(Wave);
+                for(int i=0;i<5;i++){
+                    double h=playing?10+6*Math.Sin(phase*2+i*1.7)+3*Math.Cos(phase*3-i):5+3*(i%3);
+                    dc.DrawRoundedRectangle(lime,null,new Rect((i-2)*4.4-1.35,-h/2,2.7,h),1.35,1.35);
+                }
+                dc.Pop();
+            }
+            dc.PushOpacity(k);
+            dc.DrawEllipse(button,null,new Point(),15,15);
+            dc.DrawGeometry(null,chevron,next);
+            dc.Pop();dc.Pop();dc.Pop();dc.Pop();dc.Pop();
+        }
+    }
+
+    // Render the original bitmap directly. As the frame grows, interpolate
+    // its crop from the thumbnail's fill to the full, uncut photograph.
+    public sealed class PhotoStage : FrameworkElement {
+        static readonly DependencyProperty Progress=DependencyProperty.Register("Progress",typeof(double),typeof(PhotoStage),
+            new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
+        static readonly DependencyProperty Offset=DependencyProperty.Register("Offset",typeof(double),typeof(PhotoStage),
+            new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
+        static readonly Geometry cross=Motion.Shape("M-5,-5 L5,5 M-5,5 L5,-5");
+        static readonly Brush closeFill=Motion.Paint("#D52C2C2F");
+        static readonly Pen closeStroke=Motion.Line(Brushes.White,2);
+        FrameworkElement anchor;
+        IInputElement focus;
+        Row item;
+        BitmapSource photo;
+        FormattedText caption;
+        Rect source;
+        Point grab;
+        Vector drag;
+        Vector originDrag;
+        long downAt;
+        bool closing,orphan;
+        int version;
+        public PhotoStage(){
+            LostMouseCapture+=(s,e)=>{if(!closing && item!=null && dragging)Release(false);};
+            Unloaded+=(s,e)=>Reset();
+        }
+        bool dragging,moved;
+        bool Anchored()=>anchor!=null && anchor.IsLoaded && anchor.IsVisible && anchor.DataContext==item && anchor.ActualWidth>0;
+        void MeasureSource(){
+            if(!Anchored())return;
+            source=new Rect(anchor.TranslatePoint(new Point(),this),anchor.RenderSize);
+        }
+        void SetPhoto(BitmapSource image){
+            photo=image;
+            var size=image.PixelWidth+" × "+image.PixelHeight;
+            string name=item.Data.Title;
+            caption=SurfaceMotion.Text(this,string.IsNullOrWhiteSpace(name)?size:name+"    ·    "+size,
+                14,Brushes.White,Math.Max(80,ActualWidth-110));
+            InvalidateVisual();
+        }
+        internal async void Open(FrameworkElement origin,Row row,BitmapSource image){
+            if(item!=null || image==null)return;
+            int current=++version;
+            focus=System.Windows.Input.Keyboard.FocusedElement;
+            anchor=origin;item=row;closing=false;orphan=false;
+            if(origin.ToolTip is ToolTip tip)tip.IsOpen=false;
+            Visibility=Visibility.Visible;
+            UpdateLayout();
+            MeasureSource();
+            SetPhoto(image);
+            Focus();
+            SurfaceMotion.To(this,Progress,1,455);
+            if(image.PixelWidth>=ActualWidth*VisualTreeHelper.GetDpi(this).DpiScaleX)return;
+            var full=await System.Threading.Tasks.Task.Run(()=>Covers.Preview(row.Url));
+            if(version==current && !closing && full!=null && full.PixelWidth>photo.PixelWidth)SetPhoto(full);
+        }
+        internal void ClosePhoto(){
+            if(closing || item==null)return;
+            dragging=false;closing=true;
+            if(IsMouseCaptured)ReleaseMouseCapture();
+            orphan=!Anchored();
+            if(!orphan)MeasureSource();
+            ReturnOffset();
+            SurfaceMotion.To(this,Progress,0,orphan?180:360,Reset);
+        }
+        void Reset(){
+            ++version;
+            dragging=false;moved=false;drag=new Vector();
+            if(IsMouseCaptured)ReleaseMouseCapture();
+            bool restore=IsKeyboardFocusWithin;
+            Visibility=Visibility.Collapsed;
+            photo=null;caption=null;item=null;anchor=null;
+            BeginAnimation(Offset,null);SetValue(Offset,0d);
+            BeginAnimation(Progress,null);SetValue(Progress,0d);
+            if(focus is UIElement element && element.IsVisible && element.IsEnabled && restore)element.Focus();
+            focus=null;
+        }
+        protected override void OnRenderSizeChanged(SizeChangedInfo info){
+            base.OnRenderSizeChanged(info);
+            if(photo!=null){MeasureSource();SetPhoto(photo);}
+        }
+        protected override void OnMouseLeftButtonDown(System.Windows.Input.MouseButtonEventArgs e){
+            e.Handled=true;
+            if(closing || item==null)return;
+            grab=e.GetPosition(this);
+            downAt=System.Diagnostics.Stopwatch.GetTimestamp();
+            moved=false;
+            dragging=CaptureMouse();
+        }
+        protected override void OnMouseMove(System.Windows.Input.MouseEventArgs e){
+            if(!dragging)return;
+            var delta=e.GetPosition(this)-grab;
+            Pull(delta);
+        }
+        void Pull(Vector delta){
+            if(!moved){
+                if(delta.Length<4)return;
+                moved=true;
+                originDrag=drag*(double)GetValue(Offset);
+                double grabbed=(double)GetValue(Progress);
+                BeginAnimation(Progress,null);SetValue(Progress,grabbed);
+                BeginAnimation(Offset,null);SetValue(Offset,1d);
+            }
+            drag=originDrag+delta;
+            InvalidateVisual();
+        }
+        protected override void OnMouseLeftButtonUp(System.Windows.Input.MouseButtonEventArgs e){
+            e.Handled=true;
+            if(!dragging)return;
+            double dy=Math.Abs((e.GetPosition(this)-grab).Y);
+            double ms=1000.0*(System.Diagnostics.Stopwatch.GetTimestamp()-downAt)/System.Diagnostics.Stopwatch.Frequency;
+            Release((e.GetPosition(this)-grab).Length<5 || dy>ActualHeight*.13 || (dy>20 && dy>ms*.65));
+        }
+        void ReturnOffset(){
+            SurfaceMotion.To(this,Offset,0,315);
+        }
+        void Release(bool dismiss){
+            dragging=false;
+            if(IsMouseCaptured)ReleaseMouseCapture();
+            if(dismiss){ClosePhoto();return;}
+            ReturnOffset();
+            SurfaceMotion.To(this,Progress,1,360);
+        }
+        static double Mix(double a,double b,double t)=>a+(b-a)*t;
+        protected override void OnRender(DrawingContext dc){
+            if(photo==null)return;
+            var p=(double)GetValue(Progress);
+            double amount=Motion.Clamp(p),offset=(double)GetValue(Offset);
+            var d=drag*offset;
+            double pull=Motion.Clamp(Math.Abs(d.Y)/Math.Max(1,ActualHeight*.46));
+            var window=new Rect(RenderSize);
+            dc.DrawRectangle(Brushes.Transparent,null,window);
+            dc.PushOpacity(.987*amount*(1-.69*pull));
+            dc.DrawRectangle(Brushes.Black,null,window);
+            dc.Pop();
+            double iw=photo.PixelWidth,ih=photo.PixelHeight;
+            double scale=Math.Min((ActualWidth-68)/iw,(ActualHeight-132)/ih);
+            double native=1/VisualTreeHelper.GetDpi(this).DpiScaleX;
+            scale=Math.Min(scale,Math.Max(native,Math.Min(2*native,600/iw)));
+            double t=orphan?1:p;
+            var center=new Point(Mix(source.X+source.Width*.5,ActualWidth*.5,t)+d.X,
+                Mix(source.Y+source.Height*.5,ActualHeight*.5-6,t)+d.Y);
+            double w=Mix(source.Width,iw*scale,t)*(1-.32*pull);
+            double h=Mix(source.Height,ih*scale,t)*(1-.32*pull);
+            if(w<1 || h<1)return;
+            var frame=new Rect(center.X-w/2,center.Y-h/2,w,h);
+            double fill=Math.Max(w/iw,h/ih);
+            double align=anchor is Artwork && iw>ih ? amount*.5 : .5;
+            double radius=Mix(anchor.Name=="Poster"?7:13,10,amount);
+            dc.PushOpacity(orphan?amount:1);
+            dc.PushClip(new RectangleGeometry(frame,radius,radius));
+            dc.DrawImage(photo,new Rect(center.X-iw*fill/2,frame.Top+(h-ih*fill)*align,iw*fill,ih*fill));
+            dc.Pop();dc.Pop();
+            dc.PushOpacity(Motion.Ease((amount-.59)/.41)*(1-pull));
+            dc.DrawText(caption,new Point((ActualWidth-caption.Width)/2,ActualHeight-45));
+            dc.PushTransform(new TranslateTransform(ActualWidth-38,34));
+            dc.DrawEllipse(closeFill,null,new Point(),17,17);
+            dc.DrawGeometry(null,closeStroke,cross);
+            dc.Pop();dc.Pop();
+        }
+    }
+
     internal partial class Program {
+        ActivityIsland island;
+        PhotoStage photoStage;
+        void SetupSurfaces(){
+            island=Get<ActivityIsland>("Island");
+            photoStage=Get<PhotoStage>("Photo");
+            var host=Get<Grid>("ActivityHost");
+            void LayerChanged(object sender,DependencyPropertyChangedEventArgs e){
+                host.IsEnabled=!photoStage.IsVisible && !Modal;
+                host.Opacity=host.IsEnabled?1:0;
+            }
+            photoStage.IsVisibleChanged+=LayerChanged;
+            Get<Grid>("Overlay").IsVisibleChanged+=LayerChanged;
+            island.Click+=(s,e)=>{
+                int dest=island.Destination;
+                island.ClearNotice();
+                tabs[dest].IsChecked=true;
+                tabs[dest].Focus();
+                if(List.IsVisible && List.Items.Count>0)List.ScrollIntoView(List.Items[0]);
+                else if(dest==0)Get<CardStrip>("Deck").JumpToStart();
+            };
+            win.PreviewMouseLeftButtonUp+=(s,e)=>{
+                if(Modal || photoStage.IsVisible || selecting || Get<DockPanel>("BulkTools").IsVisible)return;
+                var src=e.OriginalSource as DependencyObject;
+                while(src is Visual && src!=win){
+                    if(src is ButtonBase)return;
+                    if(src is FrameworkElement origin){
+                        if(origin.Name=="Backdrop")origin=Get<Artwork>("HeroPoster");
+                        if(origin is Artwork || origin.Name=="Poster"){
+                            if(origin.DataContext is Row row && row.CoverImage!=null){
+                                var visual=(origin as Border)?.Background as ImageBrush;
+                                var image=visual?.ImageSource as BitmapSource ?? row.CoverImage;
+                                arrival?.Stop();
+                                photoStage.Open(origin,row,image);
+                                e.Handled=true;
+                            }
+                            return;
+                        }
+                    }
+                    src=VisualTreeHelper.GetParent(src);
+                }
+            };
+        }
+
         static Window LoadInterface(System.IO.Stream stream) {
             var ctx=new ParserContext{XamlTypeMapper=new XamlTypeMapper(new string[0])};
             ctx.XamlTypeMapper.AddMappingProcessingInstruction("urn:dazui","Qingzhou",typeof(Program).Assembly.FullName);
