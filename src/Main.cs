@@ -56,8 +56,7 @@ namespace Qingzhou {
         }
         public Transfer Meter {get;set;}
         public double BytesPerSecond => Meter?.Rate??0;
-        public bool Driving => State=="下载中" && value<100 && Meter?.Processing!=true && Meter?.NetworkDone!=true &&
-            (BytesPerSecond>0 || (value>0 && Speed!="正在解析"));
+        public bool Driving => State=="下载中" && value<100 && Meter?.Processing!=true && Meter?.NetworkDone!=true;
         public void RefreshSpeed(){
             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(Driving)));
             if(State!="下载中" || Meter==null || Meter.Processing || (Speed!="下载中" && !Speed.Contains("/s")))return;

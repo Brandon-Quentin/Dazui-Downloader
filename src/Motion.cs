@@ -432,7 +432,7 @@ namespace Qingzhou {
             }
             g.Freeze();return g;
         }
-        // All lights and air streaks are local to the car. The progress track stays unmodified.
+        // The vehicle position always comes from the measured fraction. Only the scenery loops.
         static LinearGradientBrush Fade(string a,string b){
             var brush=new LinearGradientBrush((Color)ColorConverter.ConvertFromString(a),
                 (Color)ColorConverter.ConvertFromString(b),0);
@@ -466,9 +466,30 @@ namespace Qingzhou {
             Streak(phase*3+.1,585,85,812,90,3,asphalt);
             Streak(phase*3+.6,575,95,812,133,4,asphalt);
         }
-        internal static void Draw(DrawingContext c,double x,double road,double width,bool stopped,double phase=-1){
+        const int turns=9;
+        static readonly Brush marker=Fade("#22F1F5FC","#C9F1F5FC");
+        static readonly Brush flash=RoadLight();
+        static Brush RoadLight(){
+            var light=new LinearGradientBrush(Colors.Transparent,Colors.Transparent,0);
+            light.GradientStops.Add(new GradientStop(Color.FromArgb(136,255,255,255),.58));
+            light.Freeze();return light;
+        }
+        static void Road(DrawingContext c,double span,double road,double scale,double phase){
+            // Three marker intervals per loop, matching the distance the wheels roll.
+            double step=2*Math.PI*21*scale*turns/3;
+            double offset=step*((phase*3)%1);
+            for(double x=-offset;x<span+step*.18;x+=step){
+                c.DrawRoundedRectangle(marker,null,new Rect(x,road-4,step*.28,1.45),.7,.7);
+                c.DrawRectangle(flash,null,new Rect(x-step*.18,road,step*.46,2));
+            }
+            // A slower, more distant row of reflections gives depth even at 0%.
+            for(double x=-2*step*phase;x<span;x+=2*step)
+                c.DrawRectangle(asphalt,null,new Rect(x,road-9,step*.44,1));
+        }
+        internal static void Draw(DrawingContext c,double x,double road,double width,bool stopped,double phase,double span){
             bool racing=phase>=0;
-            double scale=width/300,angle=x/(21*scale)*180/Math.PI+(racing?phase*6*360:0);
+            double scale=width/300,angle=x/(21*scale)*180/Math.PI+(racing?phase*turns*360:0);
+            if(racing)Road(c,span,road,scale,phase);
             c.PushTransform(new TranslateTransform(x,road-102*scale));
             c.PushTransform(new ScaleTransform(scale,scale));
             if(racing){
@@ -859,7 +880,7 @@ namespace Qingzhou {
             if(showCar){
                 double size=Math.Min(Math.Min(Name=="HeroRoad"?76:60,w*.52),(y-.5)*300/102);
                 double phase=State=="下载中"?(double)GetValue(PhaseProperty):-1;
-                if(size>0)V800.Draw(c,(w-size)*progress,y,size,State!="下载中",phase);
+                if(size>0)V800.Draw(c,(w-size)*progress,y,size,State!="下载中",phase,w);
             }
         }
     }
