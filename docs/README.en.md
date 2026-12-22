@@ -1,131 +1,122 @@
 <div align="center">
-  <img src="images/cover.png" width="100%" alt="Dazui Downloader, a Windows desktop app for yt-dlp, with a live batch download queue">
-  <p><a href="../README.md">简体中文</a> · <strong>English</strong> · <a href="#supported-sites">Supported sites</a> · <a href="#upgrades-and-migration">Upgrades</a> · <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases">Releases</a></p>
-  <sub>v1.9.3 · Windows 10 / 11 x64 · .NET Framework 4.8 · <a href="../LICENSE">MIT</a></sub>
+  <img src="images/cover.png" width="100%" alt="Dazui Downloader v2.0.0 for Windows">
+  <p><a href="../README.md">简体中文</a>　·　<strong>English</strong>　·　<a href="#sites">Supported sites</a>　·　<a href="#edge">Edge extension</a>　·　<a href="#install">Upgrade and migration</a></p>
 </div>
 
-# Dazui Downloader
+**Dazui Downloader** is a Windows desktop video downloader built on [yt-dlp](https://github.com/yt-dlp/yt-dlp). It supports batch downloads, format selection, resumable transfers, history matching and date-based folders. The desktop interface is in Simplified Chinese.
 
-**Dazui Downloader** is a Windows desktop video downloader built on [yt-dlp](https://github.com/yt-dlp/yt-dlp). It manages batch downloads, checks audio tracks, resumes interrupted transfers and organizes files by date. The current interface is in Simplified Chinese. The instructions below include the labels you will see.
+## Download v2.0.0
 
-<p align="center">
-  <img src="images/progress.gif" width="100%" alt="A Maextro V800 moves with the download. Clicking Pause breaks the brake pedal at its upper mount and stops the car.">
-  <br>
-  <sub>v1.9.3 · Hover to preview the cover and click the brake pedal to pause (simulated tasks).</sub>
-</p>
+Windows 10 or 11 x64 with .NET Framework 4.8.
 
-## Download
-
-| Windows x64 | Best for | What to expect |
-| --- | --- | --- |
-| **[Full offline installer](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Offline-Setup.exe)** | First-time users and offline installation | About 135 MiB. Includes yt-dlp, aria2, FFmpeg, ffprobe and Deno |
-| [Lightweight installer](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-Setup.exe) | A reliable internet connection or an existing installation | About 1.2 MiB. Fetches missing core tools during setup |
-| [Portable ZIP](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-win-x64.zip) | Manual deployment or reusing existing tools | Extract to a writable directory and run `./setup.ps1` in PowerShell, or supply the tools yourself |
-
-The full installer checks the bundled files against SHA-256 hashes without going online. Downloading videos and checking for updates require internet access. See [component versions and sources](THIRD_PARTY.md).
-
-## First download
-
-1. Run the full installer, choose a writable folder and select **离线安装** (Install offline).
-2. Paste video URLs with **Ctrl + V** or import a text file with **Ctrl + O**. Use one URL per line. Review the list and select **确认导入** (Confirm import).
-3. Choose **下载参数** (Download options) to set resolution, frame rate, audio quality, subtitles and format. The highest available setting is **最高**.
-4. Use **全部开始** (Start all) or select tasks and click **开始** (Start). Open **已完成** (Completed) and choose **定位** (Locate) to find the file.
-
-> **Duplicate imports move the original file by default.** When the history and local file match, the file moves to the new import date's folder. The previous folder retains no copy. Disable **重复导入时移动原文件** on the home screen to leave the original in place and skip the duplicate download.
-
-![Public videos from Bilibili, YouTube, Weibo, Dailymotion and Niconico downloading in Dazui](images/main.png)
-
-<p align="center"><sub>v1.9.3 · Six public videos from Bilibili, YouTube, Weibo, Dailymotion and Niconico. The screenshot shows measured speeds with a per-task limit.</sub></p>
-
-## Supported sites
-
-| Source | Tested link type |
+| File | Recommended use |
 | --- | --- |
-| Bilibili, YouTube, Dailymotion, Niconico, Pornhub | Individual video pages with audio |
+| **[Full offline installer](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/download/v2.0.0/Dazui-Downloader-Offline-Setup.exe)** | First installation. Includes yt-dlp, aria2, FFmpeg, ffprobe and Deno. Setup works offline. |
+| [Lightweight installer](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/download/v2.0.0/Dazui-Downloader-Setup.exe) | Upgrades and online setup. Downloads missing core tools. |
+| [Portable ZIP](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/download/v2.0.0/Dazui-Downloader-win-x64.zip) | Extract into a writable folder. Run `./setup.ps1` in PowerShell or supply your existing tools. |
+| [Edge preview extension](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/download/v2.0.0/Dazui-Downloader-Edge.zip) | Optional companion for the desktop application. Includes the native messaging host and registration script. |
+
+[Release notes and file digests](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/tag/v2.0.0) · [All releases](https://github.com/Brandon-Quentin/Dazui-Downloader/releases) · [Component sources and licensing](THIRD_PARTY.md)
+
+![Dazui 2.0 home screen showing a featured video and the task carousel](images/main.png)
+
+<p align="center"><sub>Actual v2.0.0 interface with public video thumbnails and simulated tasks and transfer rates.</sub></p>
+
+## Download workflow
+
+1. Choose **粘贴链接** or press `Ctrl + V`. Review duplicates and history matches before importing a batch. Use **＋** for manual input or TXT files.
+2. Select formats under **下载参数**. Choose **全部开始** to start waiting and paused tasks. Each card also has a separate control.
+3. Scroll horizontally over the cards. Hover over a thumbnail to preview it or click to enlarge. Switch to **列表** to select multiple items.
+4. **队列** contains unfinished tasks. Completed and skipped tasks appear in **已完成**, newest first.
+
+> [!IMPORTANT]
+> **Move original file on reimport** (重复导入时移动原文件) is enabled by default. When a history entry matches a local file, the original moves to the new import date's folder. No copy remains in its previous location. Turn this off on the home screen to keep files in place.
+
+<p align="center"><img src="images/progress.gif" width="624" alt="The car follows progress and the brake pedal breaks on pause"><br><sub>Click the pedal to pause. Resuming depends on the source.</sub></p>
+
+The car's position tracks real progress. Wheel speed, passing road markings and light trails follow the featured task's transfer rate. The car stops when paused or queued. The bottom graph shows total throughput.
+
+![Simulated speeds of 0.5, 10 and 40 MiB/s at the same 42 percent progress](images/speed.gif)
+
+### Batch actions
+
+![List view with a sample selection and bulk controls](images/bulk.png)
+
+- Search by title, host, URL or eight-digit date with `Ctrl + F`. Retry an individual item, all failures, or only failures from the latest run.
+- Removing a task from the list retains its files and history. The most recent removal can be undone during the same session.
+- To delete local files, select the tasks and choose **删除**. Active tasks must pause for review and remain paused if you cancel. The Recycle Bin is the default. Permanent deletion requires additional confirmation.
+- To locate a moved file, use the task menu or import review. The app checks file size and SHA-256.
+
+<p align="center"><img src="images/import.png" width="500" alt="Reviewing new links and existing queue entries"></p>
+
+<a id="sites"></a>
+## Supported sites and links
+
+| Source | Previously tested examples |
+| --- | --- |
+| Bilibili, YouTube, Dailymotion, Niconico, Pornhub | Single video pages with audio |
 | TikTok, Weibo, X (Twitter) | Public video posts with audio |
-| Twitch | Video on demand (VOD) with audio |
+| Twitch | Recorded broadcasts with audio |
 | Instagram | Video posts in video-only mode |
-| Direct media | HTTPS video files, HLS (M3U8) and DASH (MPD) |
+| Media URLs | HTTPS files, HLS (M3U8) and DASH (MPD) |
 
-These examples were tested with public samples. Availability can change with site rules, permissions and expired links. See [yt-dlp's site list](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md) for other sources. Download only content you own or have permission to save.
+These examples come from earlier project tests. Availability depends on the site, region, permissions and URL validity. See the [yt-dlp site list](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md) for other sources. Only download material you own or have permission to download.
 
-## Network and sign-in
+<a id="edge"></a>
+## Optional Edge extension
 
-The area to the right of the link field shows the current connection mode. A green check beside **已识别系统代理** means Windows proxy settings were detected. No further configuration is needed. Detection does not guarantee that a particular site is accessible.
+The extension currently supports **Pornhub** video pages and listing cards. It matches copied links to open pages and reuses their titles and thumbnails. If the browser has a small thumbnail, the app can display it while requesting a larger image. Desktop preview remains available without the extension.
 
-![Connection status showing the system proxy and the setup guide](images/connection.png)
+1. Extract the [extension ZIP](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/download/v2.0.0/Dazui-Downloader-Edge.zip). Put the entire `浏览器扩展` folder beside `大嘴下载器.exe`.
+2. In PowerShell, open the `浏览器扩展` directory and run `powershell -NoProfile -File .\Edge.ps1` to register the native host for your Windows account.
+3. Open `edge://extensions/`, enable **Developer mode**, choose **Load unpacked** and select `浏览器扩展\extension`. See [Microsoft's installation guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/getting-started/extension-sideloading).
+4. In the app, enable **复制单条 Pornhub 链接时预取标题和封面** under **设置 → 保存与下载**. Refresh the video page and open the extension popup to check for **已连接**.
 
-If the site works directly, keep the current settings. If you need a proxy, turn on System Proxy in your proxy client. Open **代理设置与教程** (Proxy guide), choose **跟随系统** (Follow Windows) and click **重新检测** (Detect again). If the status says **待保存**, save the change.
+Prefetch is off by default. Once enabled, copying a matching link can contact the video page or image server even if you never paste it. The extension does not read clipboard contents or cookies. Unpasted previews remain in memory for up to 90 seconds. The app saves copied previews after successful downloads and clears unfinished previews on exit. Automatic queue insertion is a separate setting.
 
-| Client | Where to find the local port |
-| --- | --- |
-| Clash Verge Rev | Settings → Clash settings → Port settings → Mixed port. Prefer the current running port when shown |
-| Clash Verge | Settings → Clash settings → Mixed Port |
-| Clash for Windows | General → Port |
-| v2rayN | Settings → Parameter settings → Basic settings → Local mixed listening port |
+After moving the software, register the host again and reload the extension. To uninstall, remove the extension in Edge and run `powershell -NoProfile -File .\Edge.ps1 -Remove` in the same folder.
 
-For a local client, choose **手动设置** (Manual) and enter only the actual mixed or HTTP port. Avoid SOCKS-only, controller and remote server ports. Keep the client running. Save and retry, or pause and resume active tasks. Dazui does not provide a proxy service or change Windows settings.
+## Formats, covers and concurrency
 
-<details open>
-<summary><strong>Connection guide</strong></summary>
+<p align="center"><img src="images/options.png" width="48%" align="top" alt="Format selection"><img src="images/settings.png" width="48%" align="top" alt="Storage and performance settings"></p>
 
-<p align="center"><img src="images/proxy.png" width="558" alt="Proxy setup and port locations in the desktop app"></p>
+- Select resolution, frame rate, audio quality, subtitles and container. Resumed tasks keep their original parameters.
+- Under **下载参数 → 文件与传输**, enable **嵌入网页封面** for compatible new downloads. Player support varies. Refreshing thumbnails in the completed list only updates the app preview.
+- Default video-plus-audio mode checks the audio track. The app uses ffprobe to inspect streams and compare duration and audio information when available.
+- Default limits are three tasks and 16 HLS fragments per task. Maximums are six and 32. Adaptive concurrency adjusts subsequent tasks based on speed and retries. Rates reflect newly transferred data over a rolling ten-second window.
 
-</details>
+## Proxy and login
 
-Under **设置 → 网络与登录 → 网站登录状态**, select Edge, Chrome or Firefox to use your own signed-in session for matching HTTPS requests. Browser protection can restrict access. You can also import a Netscape-format cookies file. Both options are off by default and apply only to the current session. Never share cookies, private links or your running data directory.
+![Detected Windows proxy](images/connection.png)
 
-<p align="center"><img src="images/network.png" width="510" alt="Network and sign-in settings"></p>
+New installations follow Windows proxy settings. If **已识别系统代理** appears, no manual setup is needed. Otherwise enable your proxy client's system proxy option, then choose **代理设置与教程 → 跟随系统 → 重新检测**.
 
-## Queue and storage
+For manual setup, use the HTTP or mixed port shown in Clash Verge's port settings, Clash for Windows' General panel, or v2rayN's local mixed listening port settings. Enter the actual number under **手动设置**, save, then pause and resume active tasks. The app does not provide a proxy service.
 
-**全部任务** (All tasks) lists unfinished work. **已完成** (Completed) lists finished and skipped tasks, newest first.
+<p align="center"><img src="images/proxy.png" width="48%" align="top" alt="Proxy guide"><img src="images/network.png" width="48%" align="top" alt="Login settings"></p>
 
-Hover over a thumbnail for a larger preview from the local cache. When site artwork is unavailable, the app can use a video frame. For completed Pornhub tasks, use **更新封面** (Refresh covers) or right-click selected items to replace older low-resolution covers without downloading the videos again.
+For videos requiring login, use **设置 → 网络与登录** to select Edge, Chrome or Firefox, or import your own Netscape cookie file. Login settings last for the current session. Browser protections may restrict access.
 
-The Maextro V800 follows download progress. Hover over Pause to bring the shoe to the brake pedal. A click sends the pause request immediately and plays a 1.6-second animation of the pedal breaking away from its upper mount. Select Play to resume. Animations are disabled when Windows animations are off or high contrast is on.
-
-- **Import and filter.** Preview duplicates and invalid links before adding tasks. Search by title, domain, URL or date with **Ctrl + F**. Batch actions respect the selected tasks and current filter.
-- **Pause and resume.** Control tasks individually or in groups. Resume support depends on the source. The default is three simultaneous tasks and up to 16 HLS fragments per task. The limits are six tasks and 32 fragments. Adaptive mode can reduce concurrency when transfers slow down.
-- **Verify media.** FFmpeg can merge separate streams into MP4. Direct files may keep their original format. ffprobe checks video streams, expected audio and duration before the task is added to history.
-- **Find files.** New downloads are stored under `下载/YYYYMMDD/` using the import date. If a previous file is missing or changed, use **找回历史文件** to search by file size and SHA-256.
-- **Remove or delete.** Removing a task from the list preserves files and history. File deletion previews affected files and defaults to the Recycle Bin. Permanent deletion requires separate confirmation.
-
-<details open>
-<summary><strong>Download settings, queue and file controls</strong></summary>
-
-<img src="images/settings.png" width="48%" alt="Download settings" align="top"> <img src="images/options.png" width="48%" alt="Resolution, frame rate and format options" align="top">
-
-![Import preview with public video links](images/import.png)
-
-![Multiple tasks selected](images/bulk.png)
-
-<p align="center"><sub>v1.9.3 · All six downloads completed. The newest appears first, with three items selected for bulk actions.</sub></p>
-
-<p align="center"><img src="images/delete.png" width="558" alt="Review file count, total size and Recycle Bin selection before deleting"></p>
-
-</details>
-
+<a id="install"></a>
 ## Upgrades and migration
 
-Dazui checks GitHub for a newer stable release at startup. It waits for confirmation before downloading or installing an update. Open **检查更新** at the top right to check again.
+Exit the old version and install into its existing folder. Setup backs up the previous executable and preserves the queue, history, settings, tools and partial downloads. The app also checks for updates at startup. In-app updates use the lightweight installer. Install the Edge extension separately.
 
-- **软件内更新** downloads the installer and checks its size, SHA-256 and version. Pause active tasks before choosing **重启并安装** (Restart and install).
-- **前往 GitHub** opens the [latest release](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest). When upgrading from v1.6.x or earlier, exit the old version and run the installer in the existing directory.
-- Upgrades retain the queue, history, settings, existing tools and partial downloads. The previous executable is backed up in `历史版本`. To migrate, exit the app and copy the whole directory. Move external download folders separately.
+To migrate, close the app and copy the entire application directory, plus any external download folders. Keep the `数据` directory private. It contains URLs, history and settings.
 
-## Build
+## Build from source
 
-Use Windows x64, the .NET SDK, the .NET Framework 4.8 Developer Pack and PowerShell 7. From the repository root, run the following commands.
+Use Windows x64, the .NET SDK, .NET Framework 4.8 Developer Pack and PowerShell 7. Run in the repository root.
 
 ```powershell
 ./build.ps1
 ./setup.ps1
-./build.ps1 -Offline
 ```
 
-The first command builds the desktop app and lightweight installer. The second prepares the four core tools. The optional third command builds `Dazui-Downloader-Offline-Setup.exe` using pinned versions. It fetches and verifies Deno if absent. To build without network access, supply all five verified binaries via `-Tools`.
+The build produces the main executable, lightweight installer and browser extension folder. Run `./build.ps1 -Offline` with the pinned tools available to produce the full offline installer. See [third-party sources](THIRD_PARTY.md) for version details.
+
+[Desktop source](../src/) · [Extension source](../browser/) · [Build script](../build.ps1) · [Offline packaging](../offline.ps1)
 
 ## License
 
-Original source code is available under the [MIT License](../LICENSE). Brand names, logo, icons, promotional artwork and third-party materials are outside the source code grant. See [third-party sources](THIRD_PARTY.md) and [license notices](NOTICES.md).
+Original source code is available under [MIT](../LICENSE). Branding, promotional assets and third-party components have separate terms. See [licensing information](THIRD_PARTY.md) and [third-party notices](NOTICES.md).
