@@ -693,158 +693,6 @@ namespace Qingzhou {
         }
     }
 
-    // One compact live activity. Brief results temporarily expand the same
-    // surface; rapid completions share a summary instead of stacking popups.
-    public sealed class ActivityIsland : ButtonBase {
-        static readonly DependencyProperty Presence=Level("Presence"),Expansion=Level("Expansion"),Change=Level("Change"),Wave=Level("Wave");
-        static DependencyProperty Level(string name)=>DependencyProperty.Register(name,typeof(double),typeof(ActivityIsland),
-            new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
-        static readonly Brush lime=Motion.Paint("#C8F379"),red=Motion.Paint("#FF937B"),muted=Motion.Paint("#BDBFC7");
-        static readonly Brush shade=Motion.Paint("#18000000"),button=Motion.Paint("#262629");
-        static readonly Pen hair=Motion.Line(Motion.Paint("#424348"),1);
-        static readonly Geometry arrow=Motion.Shape("M0,-8 V5 M-5,-.5 L0,5 5,-.5 M-6,9 H6");
-        static readonly Geometry tick=Motion.Shape("M-7,0 L-2,5 8,-6");
-        static readonly Geometry error=Motion.Shape("M0,-7 V2 M0,6 V6.5");
-        static readonly Geometry plus=Motion.Shape("M-7,0 H7 M0,-7 V7");
-        static readonly Geometry next=Motion.Shape("M-2,-5 L3,0 -2,5");
-        readonly System.Windows.Threading.DispatcherTimer timer=new System.Windows.Threading.DispatcherTimer();
-        int running,waiting,added,completed,failed,notice=-1;
-        string speed="";
-        bool wide,present,playing;
-        ImageBrush cover;
-        FormattedText small,title,line;
-        static readonly Pen ring=Motion.Line(lime,1.6),download=Motion.Line(lime,1.65),
-            mark=Motion.Line(Brushes.Black,2.25),chevron=Motion.Line(Brushes.White,1.7);
-        Rect bounds;
-        int display=-1;
-        internal int Destination=>notice<0?2:notice;
-        public ActivityIsland(){
-            timer.Tick+=(s,e)=>ClearNotice();
-            Unloaded+=(s,e)=>timer.Stop();
-            IsVisibleChanged+=(s,e)=>Waveform();
-            IsEnabledChanged+=(s,e)=>Waveform();
-            MouseEnter+=(s,e)=>Refresh();
-            MouseLeave+=(s,e)=>Refresh();
-            IsKeyboardFocusedChanged+=(s,e)=>Refresh();
-        }
-        void Waveform(){
-            bool play=Motion.Enabled && IsVisible && IsEnabled && running>0 && !wide && speed!="0 KiB/s" && notice<0;
-            if(playing==play)return;
-            playing=play;
-            if(!play){BeginAnimation(Wave,null);return;}
-            var sweep=new DoubleAnimation(0,2*Math.PI,TimeSpan.FromSeconds(1.6)){RepeatBehavior=RepeatBehavior.Forever};
-            Timeline.SetDesiredFrameRate(sweep,30);
-            BeginAnimation(Wave,sweep);
-        }
-        internal void Live(int count,int pending,string rate,BitmapSource image=null){
-            if(count==running && pending==waiting && rate==speed && image==cover?.ImageSource)return;
-            if(cover?.ImageSource!=image)cover=image==null?null:new ImageBrush(image){Stretch=Stretch.UniformToFill};
-            running=count;waiting=pending;speed=rate;
-            Refresh();
-        }
-        internal void Notify(int tab,int count=1){
-            if(tab==0){added+=count;completed=failed=0;notice=0;}
-            else{
-                added=0;
-                if(tab==4)failed+=count;else completed+=count;
-                notice=failed>0?4:3;
-            }
-            timer.Stop();
-            timer.Interval=TimeSpan.FromMilliseconds(notice==4?3900:2350);
-            timer.Start();
-            Refresh(true);
-        }
-        internal void ClearNotice(){
-            timer.Stop();
-            added=completed=failed=0;notice=-1;
-            Refresh(true);
-        }
-        void Refresh(bool changed=false){
-            bool show=notice>=0 || running>0;
-            bool expand=show && (notice>=0 || IsMouseOver || IsKeyboardFocused);
-            if(show){
-                Visibility=Visibility.Visible;
-                display=notice;
-                string heading,sub;
-                if(notice==0){heading="已加入 "+added+" 项";sub="查看下载队列";}
-                else if(notice==4){heading=failed+" 项下载失败";sub=(completed>0?"完成 "+completed+" 项  ·  ":"")+"查看失败任务";}
-                else if(notice==3){heading=completed+" 项下载完成";sub="查看已完成任务";}
-                else {heading=running+" 项正在下载";sub=speed+(waiting>0?"  ·  排队 "+waiting+" 项":"");}
-                small=SurfaceMotion.Text(this,speed=="0 KiB/s"?"下载中 "+running+" 项":speed,14,Brushes.White,103,true);
-                title=SurfaceMotion.Text(this,heading,16,Brushes.White,215,true);
-                line=SurfaceMotion.Text(this,sub,13,muted,218);
-                System.Windows.Automation.AutomationProperties.SetName(this,heading+"，"+sub);
-                InvalidateVisual();
-            }
-            if(present!=show){
-                present=show;
-                IsHitTestVisible=show;
-                SurfaceMotion.To(this,Presence,show?1:0,show?420:320,()=>{
-                    if(!present)Visibility=Visibility.Collapsed;
-                });
-            }
-            if(wide!=expand){
-                wide=expand;
-                SurfaceMotion.To(this,Expansion,expand?1:0,expand?470:385);
-            }
-            Waveform();
-            if(changed && show){
-                BeginAnimation(Change,null);SetValue(Change,0d);
-                SurfaceMotion.To(this,Change,1,360);
-            }
-        }
-        protected override HitTestResult HitTestCore(PointHitTestParameters p)=>
-            bounds.Contains(p.HitPoint)?new PointHitTestResult(this,p.HitPoint):null;
-        protected override void OnRender(DrawingContext dc){
-            double p=(double)GetValue(Presence),w=(double)GetValue(Expansion),c=(double)GetValue(Change);
-            if(p<=0 || title==null)return;
-            double k=Motion.Clamp(w),width=52+(126+152*w)*p,height=13+(25+38*w)*p;
-            double x=(ActualWidth-width)/2,y=5+6*(1-p),mid=y+height/2,r=height*.5-8*k;
-            bounds=new Rect(x,y,width,height);
-            dc.PushOpacity(Motion.Clamp(p*1.6));
-            for(int i=3;i>=1;i--)dc.DrawRoundedRectangle(shade,null,
-                new Rect(x-i*1.6,y+3-i,width+i*3.2,height+i*2),r+i,r+i);
-            dc.DrawRoundedRectangle(Brushes.Black,hair,bounds,r,r);
-            dc.PushClip(new RectangleGeometry(bounds,r,r));
-            dc.PushOpacity(Motion.Ease((p-.22)/.68));
-            var accent=display==4?red:lime;
-            double cx=x+22+15*k;
-            dc.PushTransform(new TranslateTransform(cx,mid));
-            double z=(1+.38*k)*(display<0?1:.65+.35*c);
-            dc.PushTransform(new ScaleTransform(z,z));
-            if(display<0 && cover!=null)dc.DrawRoundedRectangle(cover,null,new Rect(-13,-13,26,26),6,6);
-            else{
-                dc.DrawEllipse(display<0?null:accent,display<0?ring:null,new Point(),12,12);
-                dc.DrawGeometry(null,display<0?download:mark,display<0?arrow:display==0?plus:display==3?tick:error);
-            }
-            dc.Pop();dc.Pop();
-            dc.PushOpacity(1-Motion.Ease(k/.58));
-            if(running>0)dc.DrawText(small,new Point(ActualWidth/2-small.Width/2,mid-small.Height/2));
-            dc.Pop();
-            if(k>0){
-                dc.PushOpacity(Motion.Ease((k-.18)/.69)*(display<0?1:Motion.Clamp(c)));
-                double dy=display<0?0:8*(1-c);
-                dc.DrawText(title,new Point(cx+32,mid-22+dy));
-                dc.DrawText(line,new Point(cx+32,mid+3+dy));
-                dc.Pop();
-            }
-            dc.PushTransform(new TranslateTransform(x+width-24-8*k,mid));
-            if(k<1){
-                dc.PushOpacity(1-k);
-                double phase=(double)GetValue(Wave);
-                for(int i=0;i<5;i++){
-                    double h=playing?10+6*Math.Sin(phase*2+i*1.7)+3*Math.Cos(phase*3-i):5+3*(i%3);
-                    dc.DrawRoundedRectangle(lime,null,new Rect((i-2)*4.4-1.35,-h/2,2.7,h),1.35,1.35);
-                }
-                dc.Pop();
-            }
-            dc.PushOpacity(k);
-            dc.DrawEllipse(button,null,new Point(),15,15);
-            dc.DrawGeometry(null,chevron,next);
-            dc.Pop();dc.Pop();dc.Pop();dc.Pop();dc.Pop();
-        }
-    }
-
     // Render the original bitmap directly. As the frame grows, interpolate
     // its crop from the thumbnail's fill to the full, uncut photograph.
     public sealed class PhotoStage : FrameworkElement {
@@ -1008,26 +856,39 @@ namespace Qingzhou {
     }
 
     internal partial class Program {
-        ActivityIsland island;
         PhotoStage photoStage;
+        readonly HashSet<Row> roundErrors=new HashSet<Row>();
+        readonly System.Windows.Threading.DispatcherTimer resultTimer=new System.Windows.Threading.DispatcherTimer();
+        Viewbox navResult;
+        int resultTab=-1;
+        bool summary;
         void SetupSurfaces(){
-            island=Get<ActivityIsland>("Island");
             photoStage=Get<PhotoStage>("Photo");
-            var host=Get<Grid>("ActivityHost");
-            void LayerChanged(object sender,DependencyPropertyChangedEventArgs e){
-                host.IsEnabled=!photoStage.IsVisible && !Modal;
-                host.Opacity=host.IsEnabled?1:0;
-            }
-            photoStage.IsVisibleChanged+=LayerChanged;
-            Get<Grid>("Overlay").IsVisibleChanged+=LayerChanged;
-            island.Click+=(s,e)=>{
-                int dest=island.Destination;
-                island.ClearNotice();
+            navResult=Get<Viewbox>("NavResult");
+            navResult.SizeChanged+=(s,e)=>AlignResult();
+            Get<Grid>("Filters").SizeChanged+=(s,e)=>AlignResult();
+            navResult.IsEnabledChanged+=(s,e)=>ResumeResult();
+            photoStage.IsVisibleChanged+=(s,e)=>ResumeResult();
+            resultTimer.Tick+=(s,e)=>HideResult();
+            win.Closed+=(s,e)=>resultTimer.Stop();
+            navResult.MouseEnter+=(s,e)=>resultTimer.Stop();
+            navResult.MouseLeave+=(s,e)=>ResumeResult();
+            navResult.IsKeyboardFocusWithinChanged+=(s,e)=>ResumeResult();
+            Click("ViewResult",()=>{
+                int dest=resultTab;
+                if(dest<0)return;
+                HideResult();
                 tabs[dest].IsChecked=true;
                 tabs[dest].Focus();
                 if(List.IsVisible && List.Items.Count>0)List.ScrollIntoView(List.Items[0]);
                 else if(dest==0)Get<CardStrip>("Deck").JumpToStart();
-            };
+            });
+            Click("RetryRound",()=>{
+                if(resultTab!=4 || pausingAll || closing)return;
+                var retry=rows.Where(r=>roundErrors.Contains(r) && r.Tab==4).ToArray();
+                HideResult();
+                if(retry.Length>0)Enqueue(retry);
+            });
             win.PreviewMouseLeftButtonUp+=(s,e)=>{
                 if(Modal || photoStage.IsVisible || selecting || Get<DockPanel>("BulkTools").IsVisible)return;
                 var src=e.OriginalSource as DependencyObject;
@@ -1049,6 +910,75 @@ namespace Qingzhou {
                     src=VisualTreeHelper.GetParent(src);
                 }
             };
+        }
+
+        void AlignResult(){
+            if(resultTab<0)return;
+            var bar=Get<Grid>("Filters");
+            var target=tabs[resultTab];
+            double center=target.TranslatePoint(new Point(target.ActualWidth/2,0),bar).X;
+            double x=Math.Min(center-navResult.ActualWidth/2,bar.ActualWidth-navResult.ActualWidth-5);
+            ((TranslateTransform)navResult.RenderTransform).X=Math.Max(0,Math.Round(x));
+        }
+        void ResumeResult(){
+            resultTimer.Stop();
+            if(resultTab>=0 && navResult.IsEnabled && !photoStage.IsVisible && !navResult.IsMouseOver && !navResult.IsKeyboardFocusWithin)
+                resultTimer.Start();
+        }
+        void MoveTabs(double y){
+            var shift=(TranslateTransform)Get<Grid>("NavLine").RenderTransform;
+            double from=shift.Y;
+            shift.Y=y;
+            shift.BeginAnimation(TranslateTransform.YProperty,Motion.Enabled?Motion.Tween(from,y,280):null);
+        }
+        void HideResult(){
+            if(resultTab<0)return;
+            resultTimer.Stop();
+            resultTab=-1;
+            navResult.IsHitTestVisible=false;
+            if(navResult.IsKeyboardFocusWithin)tabs[tab].Focus();
+            MoveTabs(0);
+            double from=navResult.Opacity;
+            navResult.Opacity=0;
+            if(!Motion.Enabled){navResult.Visibility=Visibility.Collapsed;return;}
+            var fade=Motion.Tween(from,0,140);
+            fade.Completed+=(s,e)=>{if(resultTab<0)navResult.Visibility=Visibility.Collapsed;};
+            navResult.BeginAnimation(UIElement.OpacityProperty,fade);
+        }
+        void ShowResult(int dest,string text){
+            if(navResult==null || closing || selecting || Get<DockPanel>("BulkTools").IsVisible ||
+                Get<Border>("SearchPanel").IsVisible || Get<DockPanel>("InputRow").IsVisible)return;
+            bool opening=resultTab<0;
+            bool change=resultTab!=dest;
+            resultTab=dest;
+            var viewResult=Btn("ViewResult");
+            viewResult.Content=text;
+            viewResult.ToolTip=dest==0?"查看队列":dest==4?"查看失败任务":"查看已完成任务";
+            viewResult.Foreground=Motion.Paint(dest==4?"#FFB28F":"#C8F379");
+            viewResult.Tag=dest==0?"\uE710":dest==4?"\uE7BA":"\uE73E";
+            Show("RetryRound",dest==4);
+            Btn("RetryRound").IsEnabled=!pausingAll;
+            navResult.IsHitTestVisible=true;
+            navResult.Visibility=Visibility.Visible;
+            AlignResult();
+            if(opening)MoveTabs(-11);
+            if(change){
+                navResult.BeginAnimation(UIElement.OpacityProperty,null);
+                navResult.Opacity=1;
+                if(Motion.Enabled)navResult.BeginAnimation(UIElement.OpacityProperty,Motion.Tween(0,1,240));
+            }
+            resultTimer.Interval=TimeSpan.FromMilliseconds(dest==4?6500:2900);
+            ResumeResult();
+        }
+        void ReportRound(bool finished){
+            summary=finished;
+            int errors=roundErrors.Count;
+            var parts=new List<string>();
+            if(finished && done>0)parts.Add("完成 "+done+" 项");
+            if(finished && skipped>0)parts.Add("跳过 "+skipped+" 项");
+            if(errors>0)parts.Add("失败 "+errors+" 项");
+            if(parts.Count>0)ShowResult(errors>0?4:3,string.Join("  ·  ",parts));
+            else HideResult();
         }
 
         static Window LoadInterface(System.IO.Stream stream) {

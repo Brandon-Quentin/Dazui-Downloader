@@ -419,7 +419,7 @@ namespace Qingzhou {
             bool gallery=tab==0 && !useList && !searching && !selection && !editing;
             int count=List.Items.Count;
             bool show=gallery && count!=0;
-            Show("ActivityHost",!editing && !searching && !selection);
+            if(editing || searching || selection)HideResult();
             Show("MarkAll",!gallery);
             Show("ViewMode",tab==0 && !searching && !editing && count>0 && !selecting);
             Show("SelectMode",tab==0 && count>0 && !searching && !editing && !useList);
@@ -630,16 +630,16 @@ namespace Qingzhou {
         void UpdateSpeed() {
             double rate=active.Keys.Sum(r=>r.BytesPerSecond);
             Label("TotalRate").Text=Transfer.Format(rate);
-            island?.Live(active.Count,pending.Count,Label("TotalRate").Text,active.Keys.FirstOrDefault()?.CoverImage);
             Label("Mode").Text=config.Turbo?$"{(scheduler.Auto?"自适应":"固定")}  {scheduler.Slots}任务 × {scheduler.Threads}分片":"标准模式";
             if(!Busy && speeds.Count==0)Plot(0);
         }
         void Update() {
             // Refreshing an unchanged view recycles the button while its pedal is moving.
-            int shown=0;
+            int shown=0,errorsInQueue=0;
             bool refresh=false;
             int[] n=new int[tabs.Length];
             foreach(var r in rows) {
+                if(r.Tab==4 && roundErrors.Contains(r))errorsInQueue++;
                 bool match=Matches(r);
                 if(match){n[r.Tab]++;if(!r.Done)n[0]++;}
                 if(match && InTab(r)){
@@ -665,6 +665,11 @@ namespace Qingzhou {
             foreach(var id in new[]{"Settings","ChangeDir"}){
                 Btn(id).IsEnabled=!Busy;
                 Btn(id).ToolTip=Busy?"请先暂停下载再修改设置":id=="Settings"?"下载设置":"更改保存位置";
+            }
+            if(roundErrors.Count>0){
+                if(errorsInQueue!=roundErrors.Count && roundErrors.RemoveWhere(r=>r.Tab!=4 || !rows.Contains(r))>0 && resultTab==4)
+                    ReportRound(summary);
+                Btn("RetryRound").IsEnabled=!pausingAll;
             }
             RefreshStart();
             Btn("PauseAll").IsEnabled=Busy && !pausingAll;
@@ -821,7 +826,11 @@ namespace Qingzhou {
             if(dupes>0) notes.Add("队列重复 "+dupes+" 项");
             if(problems>0) notes.Add(problems+" 项未移动，"+issue);
             Tell(string.Join("  ·  ",notes),problems>0);
-            if(count>0)island?.Notify(0,count);
+            if(!silent && seen.Count>1 && count+moved>0 && resultTab!=4){
+                string outcome=count>0?"已加入 "+count+" 项":"";
+                if(moved>0)outcome+=(count>0?"  ·  ":"")+"已移动 "+moved+" 项";
+                ShowResult(count>0?0:3,outcome);
+            }
             return problems==0;
         }
         void Act(Row r) {
@@ -884,7 +893,11 @@ namespace Qingzhou {
             if(pausingAll || closing)return;
             var list=selection.Where(r=>rows.Contains(r) && r.CanStart).Distinct().ToList();
             if(list.Count==0){Tell("没有新的待下载任务");return;}
-            if(!Busy){done=skipped=failed=0;scheduler.Reset(config);}
+            if(!Busy){
+                if(resultTab>0)HideResult();
+                roundErrors.Clear();
+                done=skipped=failed=0;scheduler.Reset(config);
+            }
             foreach(var r in list)r.Set("排队中");
             if(priority)pending.InsertRange(0,list);else pending.AddRange(list);
             Pump();
@@ -966,10 +979,12 @@ namespace Qingzhou {
                 else {r.Set("失败",ex.Message);failed++;}
             } finally {
                 active.Remove(r);source.Dispose();r.Meter=null;
-                if(!closing && (r.State=="已完成" || r.State=="失败"))island?.Notify(r.Tab);
+                if(r.State=="失败")roundErrors.Add(r);
                 bool wasPaused=pausingAll;
                 if(active.Count==0)pausingAll=false;
                 Pump();
+                if(!closing && !wasPaused && r.State!="已暂停" && (!Busy || r.State=="失败"))
+                    ReportRound(!Busy);
                 if(!Busy){
                     Tell(wasPaused?"已暂停全部任务":r.State=="已暂停"?"任务已暂停，可单独继续":$"本轮结束    完成 {done}    跳过 {skipped}    失败 {failed}",failed>0);
                     if(closing)win.Close();

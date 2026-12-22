@@ -447,18 +447,29 @@
           <Button Name="Maximize" Style="{StaticResource Caption}" Tag="&#xE922;" ToolTip="最大化 / 还原"/>
           <Button Name="Exit" Style="{StaticResource Caption}" Tag="&#xE8BB;" ToolTip="关闭"/>
         </StackPanel>
-          <Grid Name="Filters" Height="44" shell:WindowChrome.IsHitTestVisibleInChrome="True" MaxWidth="580" HorizontalAlignment="Stretch">
-            <Border Name="ActiveMark" HorizontalAlignment="Left" Width="1" Background="#C8F379" CornerRadius="1" VerticalAlignment="Bottom" Height="2" IsHitTestVisible="False">
-              <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
-            </Border>
-            <UniformGrid Columns="6" Name="TabStrip">
-          <RadioButton Name="All" Style="{StaticResource Nav}" Content="队列" ToolTip="待下载、下载中、已暂停和失败的任务" IsChecked="True"/>
-          <RadioButton Name="Running" Style="{StaticResource Nav}" Content="下载中"/>
-          <RadioButton Name="Waiting" Style="{StaticResource Nav}" Content="待下载"/>
-          <RadioButton Name="Paused" Style="{StaticResource Nav}" Content="已暂停"/>
-          <RadioButton Name="Done" Style="{StaticResource Nav}" Content="已完成" ToolTip="最近完成的任务排在最前面"/>
-          <RadioButton Name="Error" Style="{StaticResource Nav}" Content="失败"/>
-            </UniformGrid>
+          <Grid Name="Filters" Height="74" shell:WindowChrome.IsHitTestVisibleInChrome="True" MaxWidth="580" HorizontalAlignment="Stretch">
+            <Grid Name="NavLine" Height="44">
+              <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
+              <Border Name="ActiveMark" HorizontalAlignment="Left" Width="1" Background="#C8F379" CornerRadius="1" VerticalAlignment="Bottom" Height="2" IsHitTestVisible="False">
+                <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+              </Border>
+              <UniformGrid Columns="6" Name="TabStrip">
+                <RadioButton Name="All" Style="{StaticResource Nav}" Content="队列" ToolTip="待下载、下载中、已暂停和失败的任务" IsChecked="True"/>
+                <RadioButton Name="Running" Style="{StaticResource Nav}" Content="下载中"/>
+                <RadioButton Name="Waiting" Style="{StaticResource Nav}" Content="待下载"/>
+                <RadioButton Name="Paused" Style="{StaticResource Nav}" Content="已暂停"/>
+                <RadioButton Name="Done" Style="{StaticResource Nav}" Content="已完成" ToolTip="最近完成的任务排在最前面"/>
+                <RadioButton Name="Error" Style="{StaticResource Nav}" Content="失败"/>
+              </UniformGrid>
+            </Grid>
+            <Viewbox Name="NavResult" Visibility="Collapsed" StretchDirection="DownOnly" Height="26" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,1">
+              <Viewbox.RenderTransform><TranslateTransform/></Viewbox.RenderTransform>
+              <StackPanel Orientation="Horizontal">
+                <Button Name="ViewResult" Height="26" Padding="8,0" FontSize="13" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                <Button Name="RetryRound" Height="26" Padding="10,0" Margin="4,0,0,0" FontSize="13" FontWeight="SemiBold" Content="重试" Tag="&#xE72C;"
+                        Background="#26FFAA80" Foreground="#FFBD99" ToolTip="只重试本轮失败的任务" AutomationProperties.Name="重试本轮失败的任务"/>
+              </StackPanel>
+            </Viewbox>
           </Grid>
       </DockPanel>
     </Grid>
@@ -796,10 +807,6 @@
         </DockPanel>
       </Grid>
     </Border>
-    <Grid Grid.RowSpan="2" Name="ActivityHost">
-      <fx:ActivityIsland Name="Island" Width="388" Height="94" Margin="0,61,0,0" RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Top"
-                       Visibility="Collapsed" Cursor="Hand" Focusable="True" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-    </Grid>
     <fx:PhotoStage Name="Photo" RenderOptions.BitmapScalingMode="HighQuality" Grid.RowSpan="2" Visibility="Collapsed" Focusable="True" Cursor="Hand" ClipToBounds="True"
                    shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="封面大图，单击、上下拖动或按 Esc 返回"/>
     <Grid Grid.RowSpan="2" Name="Overlay" Visibility="Collapsed" Background="#8310211E" shell:WindowChrome.IsHitTestVisibleInChrome="True">
