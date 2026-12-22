@@ -51,6 +51,8 @@ namespace Qingzhou {
             }
         }
         public static void Initialize() {
+            // Public previews may run before the first update check.
+            System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
             Directory.CreateDirectory(Data);
             Directory.CreateDirectory(Temp);
             using (File.Open(Archive, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read)) {}

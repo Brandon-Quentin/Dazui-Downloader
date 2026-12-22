@@ -43,6 +43,99 @@ namespace Qingzhou {
 
     // Local coordinates: positive x along the inclined pedal, positive y towards the floor.
     // The shoe pivots at the floor while the suspended pedal pivots at its top mount.
+    // The dark play disc grows into the running surface. Both labels and the
+    // pedal share a single reversible progress value without changing layout.
+    public sealed class HeroFace : FrameworkElement {
+        static DependencyProperty Flag(string name)=>DependencyProperty.Register(name,typeof(bool),typeof(HeroFace),
+            new PropertyMetadata(false,(o,e)=>((HeroFace)o).Retarget(e.Property)));
+        public static readonly DependencyProperty RunningProperty=Flag("Running"),HotProperty=Flag("Hot"),PressedProperty=Flag("Pressed");
+        public static readonly DependencyProperty CaptionProperty=DependencyProperty.Register("Caption",typeof(object),typeof(HeroFace),
+            new FrameworkPropertyMetadata(null,FrameworkPropertyMetadataOptions.AffectsRender));
+        public static readonly DependencyProperty PedalProperty=DependencyProperty.Register("Pedal",typeof(double),typeof(HeroFace));
+        static readonly DependencyProperty Progress=DependencyProperty.Register("Progress",typeof(double),typeof(HeroFace),
+            new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender,(o,e)=>
+                o.SetValue(PedalProperty,Motion.Ease(((double)e.NewValue-.26)/.46))));
+        static readonly DependencyProperty FocusLevel=DependencyProperty.Register("FocusLevel",typeof(double),typeof(HeroFace),
+            new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
+        public bool Running {get=>(bool)GetValue(RunningProperty);set=>SetValue(RunningProperty,value);}
+        public bool Hot {get=>(bool)GetValue(HotProperty);set=>SetValue(HotProperty,value);}
+        public bool Pressed {get=>(bool)GetValue(PressedProperty);set=>SetValue(PressedProperty,value);}
+        public object Caption {get=>GetValue(CaptionProperty);set=>SetValue(CaptionProperty,value);}
+        public double Pedal=>(double)GetValue(PedalProperty);
+        static readonly Brush lime=Motion.Paint("#C8F379"),ink=Motion.Paint("#182015"),slate=Motion.Paint("#21272A");
+        static readonly Pen outline=Motion.Line(Motion.Paint("#586159"),1);
+        static readonly Geometry play=Motion.Shape("M-6,-7.8 Q-6,-10.5 -3.4,-9 L9, -1.8 Q12,0 9,1.8 L-3.4,9 Q-6,10.5 -6,7.8 Z");
+        static readonly Geometry retry=Motion.Shape("M7,-4 A8,8 0 1 1 0,-8 L-3,-11 M0,-8 L-3,-5");
+        static readonly Pen arrow=Motion.Line(lime,2);
+        FormattedText ready,paused,again,readyLight,againLight,pausedDark;
+        double dpi;
+        void Retarget(DependencyProperty property){
+            if(property==RunningProperty){
+                double end=Running?1:0;
+                double from=(double)GetValue(Progress);
+                BeginAnimation(Progress,null);
+                SetValue(Progress,end);
+                if(Motion.Enabled && IsLoaded && Math.Abs(end-from)>.001){
+                    var anim=new DoubleAnimation(from,end,TimeSpan.FromMilliseconds((Running?390:340)*Math.Abs(end-from))){
+                        EasingFunction=new SineEase{EasingMode=EasingMode.EaseInOut},FillBehavior=FillBehavior.Stop};
+                    BeginAnimation(Progress,anim);
+                }
+            }else SurfaceMotion.To(this,FocusLevel,Pressed?-1:Hot?1:0,Pressed?130:260);
+        }
+        protected override void OnRender(DrawingContext dc){
+            var scale=VisualTreeHelper.GetDpi(this);
+            if(ready==null || dpi!=scale.PixelsPerDip){
+                dpi=scale.PixelsPerDip;
+                ready=SurfaceMotion.Text(this,"全部开始",17,ink,86,true);
+                paused=SurfaceMotion.Text(this,"暂停",17,Brushes.White,86,true);
+                again=SurfaceMotion.Text(this,"重试",17,ink,86,true);
+                readyLight=SurfaceMotion.Text(this,"全部开始",17,Brushes.White,86,true);
+                againLight=SurfaceMotion.Text(this,"重试",17,Brushes.White,86,true);
+                pausedDark=SurfaceMotion.Text(this,"暂停",17,ink,86,true);
+            }
+            bool failed=Caption as string=="重试";
+            double t=Motion.Clamp((double)GetValue(Progress)),hover=(double)GetValue(FocusLevel);
+            double mid=ActualHeight/2,center=ActualWidth*.625,x=37;
+            var shape=new RectangleGeometry(new Rect(RenderSize),24,24);
+            dc.PushClip(shape);
+            dc.DrawGeometry(lime,null,shape);
+            double radius=21+1.7*hover+116*Motion.Ease((t-.10)/.90);
+            // The label rolls under the expanding disc. Invert the glyphs
+            // only inside the moving edge so they stay legible all the way.
+            double roll=Motion.Ease((t-.26)/.48);
+            void Labels(FormattedText from,FormattedText to){
+                dc.PushClip(new RectangleGeometry(new Rect(center-44,mid-14,88,28)));
+                if(roll<1)dc.DrawText(from,new Point(center-from.Width/2,mid-from.Height/2-27*roll));
+                if(roll>0)dc.DrawText(to,new Point(center-to.Width/2-4,mid-to.Height/2+27*(1-roll)));
+                dc.Pop();
+            }
+            if(t<.81)Labels(failed?again:ready,pausedDark);
+            var disc=new EllipseGeometry(new Point(x,mid),radius,radius);
+            dc.DrawGeometry(slate,null,disc);
+            if(t>.14){
+                dc.PushClip(disc);
+                Labels(failed?againLight:readyLight,paused);
+                dc.Pop();
+            }
+            double leave=Running?Motion.Ease(t/.26):Motion.Ease((t-.3)/.38);
+            if(leave<1){
+                dc.PushOpacity(1-leave);
+                double size=(1+.05*hover)*(1-.6*leave);
+                dc.PushTransform(new TranslateTransform(x+7*leave,mid));
+                dc.PushTransform(new ScaleTransform(size,size));
+                if(failed)dc.DrawGeometry(null,arrow,retry);
+                else dc.DrawGeometry(lime,null,play);
+                dc.Pop();dc.Pop();dc.Pop();
+            }
+            if(t>.58){
+                dc.PushOpacity(Motion.Ease((t-.58)/.42));
+                dc.DrawRoundedRectangle(null,outline,new Rect(.5,.5,ActualWidth-1,ActualHeight-1),23.5,23.5);
+                dc.Pop();
+            }
+            dc.Pop();
+        }
+    }
+
     public sealed class Brake : FrameworkElement {
         public static readonly DependencyProperty TouchProperty=DependencyProperty.Register("Touch",typeof(bool),typeof(Brake),
             new PropertyMetadata(false,(o,e)=>((Brake)o).Approach((bool)e.NewValue)));
@@ -53,9 +146,12 @@ namespace Qingzhou {
             new FrameworkPropertyMetadata(-1d,FrameworkPropertyMetadataOptions.AffectsRender,(o,e)=>{
                 var brake=(Brake)o;
                 brake.flight?.InvalidateVisual();
+                if(brake.HoldFace && (double)e.NewValue>=.84)brake.HoldFace=false;
                 if(brake.Playing && (double)e.OldValue<Snap && (double)e.NewValue>=Snap)
                     brake.RaiseEvent(new RoutedEventArgs(SnappedEvent,brake));
             }));
+        public static readonly DependencyProperty HoldFaceProperty=DependencyProperty.Register("HoldFace",typeof(bool),typeof(Brake));
+        public bool HoldFace {get=>(bool)GetValue(HoldFaceProperty);private set=>SetValue(HoldFaceProperty,value);}
         public static readonly DependencyProperty PlayingProperty=DependencyProperty.Register("Playing",typeof(bool),typeof(Brake));
         public bool Touch {get=>(bool)GetValue(TouchProperty);set=>SetValue(TouchProperty,value);}
         public double Contact {get=>(double)GetValue(ContactProperty);set=>SetValue(ContactProperty,value);}
@@ -162,6 +258,7 @@ namespace Qingzhou {
             if(!Playing)return;
             if(flight?.Parent is Grid root)root.Children.Remove(flight);
             flight=null;
+            HoldFace=false;
             Playing=false;
             BeginAnimation(PhaseProperty,null);
             nextIcon?.BeginAnimation(OpacityProperty,null);
@@ -176,6 +273,7 @@ namespace Qingzhou {
             approach=Contact;
             nextIcon=play;
             Playing=true;
+            HoldFace=TemplatedParent is Button b && b.Name=="HeroAct";
             var duration=TimeSpan.FromMilliseconds(DurationMs);
             var step=new DoubleAnimation(0,1,duration);
             step.Completed+=(s,e)=>Stop();
@@ -196,14 +294,14 @@ namespace Qingzhou {
             if(size<=0)return;
             c.PushTransform(new TranslateTransform((ActualWidth-size)/2,(ActualHeight-size)/2));
             c.PushTransform(new ScaleTransform(size/100,size/100));
-            bool dark=TemplatedParent is Button button && (button.Name=="DetailAction" || button.Name=="Act" || button.Name=="PauseChosen" || button.Name=="PauseAll");
+            bool dark=TemplatedParent is Button button && (button.Name=="HeroAct" || button.Name=="DetailAction" || button.Name=="Act" || button.Name=="PauseChosen" || button.Name=="PauseAll");
             double phase=Phase,fade=Motion.Ease((phase-FadeStart)/(.96-FadeStart));
             if(fade<1){
                 c.PushOpacity(1-fade);
                 Draw(c,Playing?approach:Contact,phase,dark);
                 c.Pop();
             }
-            if(phase>Reveal && nextIcon?.Visibility!=Visibility.Visible){
+            if(phase>Reveal && nextIcon?.Visibility!=Visibility.Visible && (TemplatedParent as Button)?.Name!="HeroAct"){
                 c.PushOpacity(Motion.Ease((phase-Reveal)/(1-Reveal)));
                 Draw(c,Contact,-1,dark);
                 c.Pop();

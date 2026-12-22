@@ -287,13 +287,53 @@ namespace Qingzhou {
                 if(host.EndsWith(cdn,StringComparison.Ordinal))return true;
             return false;
         }
+        // The site's inline styles often push OG tags well beyond 96 KiB.
+        // Scan only complete tags, carry a split tag over, and publish the title
+        // before waiting for the rest of the header or opening the CDN connection.
+        internal static Uri ReadPornHubHead(TextReader input,Uri page,IProgress<string> title,CancellationToken token){
+            var data=new char[8192];
+            string tail="";
+            bool named=false;
+            Uri poster=null;
+            for(int total=0;total<256*1024;){
+                token.ThrowIfCancellationRequested();
+                int n=input.Read(data,0,total==0?1536:Math.Min(data.Length,256*1024-total));
+                if(n==0)break;
+                total+=n;
+                string part=tail+new string(data,0,n);
+                int end=part.IndexOf("</head>",StringComparison.OrdinalIgnoreCase);
+                if(end>=0)part=part.Substring(0,end);
+                if(!named){
+                    var match=Regex.Match(part,@"<title\b[^>]*>\s*([^<]{1,1024}?)\s+[-|–]\s+Pornhub(?:\.com)?\s*</title>",RegexOptions.IgnoreCase);
+                    if(match.Success){
+                        string name=Regex.Replace(WebUtility.HtmlDecode(match.Groups[1].Value),@"\s+"," ").Trim();
+                        if(name.Length>0 && name.Length<=500){title.Report(name);named=true;}
+                    }
+                }
+                if(part.IndexOf("<meta",StringComparison.OrdinalIgnoreCase)>=0){
+                    var info=ParseHead(part);
+                    if(!named && info.name!=null){title.Report(info.name);named=true;}
+                    if(!string.IsNullOrEmpty(info.image) && Uri.TryCreate(page,info.image,out var art) &&
+                       Valid(art.AbsoluteUri,out _) && art.IdnHost.EndsWith(".phncdn.com",StringComparison.OrdinalIgnoreCase))
+                        poster=art;
+                }
+                if(named && poster!=null)return poster;
+                if(end>=0)break;
+                int start=part.LastIndexOf('<');
+                if(start>=0 && part.Length-start<=8192 &&
+                    (part.IndexOf('>',start)<0 || part.IndexOf("<title",start,StringComparison.OrdinalIgnoreCase)==start))
+                    tail=part.Substring(start);
+                else tail=part.Substring(Math.Max(0,part.Length-1100));
+            }
+            return named?poster:null;
+        }
         internal static Uri PageInfo(Config cfg,string link,CancellationToken token,IProgress<string> title){
             Uri page=new Uri(link);
             string youtube=YouTubeId(page);
             if(youtube!=null)
                 page=new Uri("https://www.youtube.com/oembed?format=json&url="+Uri.EscapeDataString("https://www.youtube.com/watch?v="+youtube));
             using(var stop=CancellationTokenSource.CreateLinkedTokenSource(token)){
-                stop.CancelAfter(2600);
+                stop.CancelAfter(Engine.IsPornHub(link)?4200:2600);
                 try{
                     for(int i=0;i<3;i++){
                         if(!CanPreview(page.AbsoluteUri) || SitePacing.Waiting(page.AbsoluteUri,true))break;
@@ -324,6 +364,7 @@ namespace Qingzhou {
                             }
                             if(!response.ContentType.StartsWith("text/html",StringComparison.OrdinalIgnoreCase))break;
                             using(var reader=new StreamReader(response.GetResponseStream(),Encoding.UTF8)){
+                                if(Engine.IsPornHub(page.AbsoluteUri))return ReadPornHubHead(reader,page,title,stop.Token);
                                 char[] data=new char[98304];
                                 int length=0;
                                 while(length<data.Length){
@@ -348,7 +389,8 @@ namespace Qingzhou {
                 }catch(WebException ex){
                     using(var reply=ex.Response as HttpWebResponse)
                         if((int?)reply?.StatusCode==429)SitePacing.Observe(link,"HTTP 429 Retry-After: "+reply.Headers["Retry-After"]);
-                }catch(IOException){}catch(ArgumentException){}catch(InvalidOperationException){}
+                }catch(OperationCanceledException){token.ThrowIfCancellationRequested();}
+                catch(IOException){}catch(ArgumentException){}catch(InvalidOperationException){}
             }
             return null;
         }

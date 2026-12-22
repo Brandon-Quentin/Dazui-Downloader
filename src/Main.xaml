@@ -50,30 +50,6 @@
               <Setter TargetName="folder" Property="Width" Value="19"/>
               <Setter TargetName="folder" Property="Height" Value="16"/>
             </Trigger>
-            <Trigger Property="Name" Value="HeroAct">
-              <Setter TargetName="pause" Property="Width" Value="56"/><Setter TargetName="pause" Property="Height" Value="56"/>
-              <Setter TargetName="iconSlot" Property="Width" Value="56"/>
-              <Setter TargetName="iconSlot" Property="Margin" Value="0,0,5,0"/>
-              <Setter TargetName="captionSlot" Property="Width" Value="70"/>
-              <Setter TargetName="pause" Property="Margin" Value="0"/>
-              <Setter TargetName="play" Property="Margin" Value="2,0,0,0"/>
-              <Setter TargetName="symbol" Property="Margin" Value="0"/>
-              <Setter TargetName="folder" Property="Margin" Value="0"/>
-              <Setter TargetName="plate" Property="CornerRadius" Value="31"/><Setter TargetName="shine" Property="CornerRadius" Value="31"/>
-              <Setter TargetName="play" Property="Height" Value="18"/><Setter TargetName="play" Property="Width" Value="16"/>
-            </Trigger>
-            <MultiTrigger>
-              <MultiTrigger.Conditions>
-                <Condition Property="Name" Value="HeroAct"/><Condition Property="IsMouseOver" Value="True"/>
-              </MultiTrigger.Conditions>
-              <Setter TargetName="plate" Property="Background" Value="#DDF9AB"/>
-            </MultiTrigger>
-            <MultiTrigger>
-              <MultiTrigger.Conditions>
-                <Condition Property="Name" Value="HeroAct"/><Condition SourceName="pause" Property="Playing" Value="True"/>
-              </MultiTrigger.Conditions>
-              <Setter TargetName="plate" Property="Background" Value="#FFE6BA"/>
-            </MultiTrigger>
             <Trigger Property="Name" Value="CardAct">
               <Setter TargetName="pause" Property="Width" Value="42"/><Setter TargetName="pause" Property="Height" Value="42"/>
               <Setter TargetName="pause" Property="Margin" Value="0"/><Setter TargetName="play" Property="Margin" Value="3,0,0,0"/>
@@ -103,8 +79,6 @@
             <MultiTrigger>
               <MultiTrigger.Conditions>
                 <Condition Property="IsPressed" Value="True"/>
-                <!-- The fixed hero action keeps its outline and hit target throughout the pedal animation. -->
-                <Condition SourceName="iconSlot" Property="Width" Value="Auto"/>
                 <Condition SourceName="pause" Property="Visibility" Value="Collapsed"/>
               </MultiTrigger.Conditions>
               <MultiTrigger.EnterActions><BeginStoryboard><Storyboard>
@@ -121,6 +95,35 @@
         </ControlTemplate>
       </Setter.Value></Setter>
     </Style>
+    <!-- The play disc expands across the button. The brake keeps a fixed
+         location so its flight can continue in the window coordinate space. -->
+    <ControlTemplate x:Key="HeroControl" TargetType="Button">
+      <Grid Background="Transparent">
+        <fx:HeroFace x:Name="face" Caption="{TemplateBinding Content}" IsHitTestVisible="False"/>
+        <Grid x:Name="iconSlot" Width="56" Height="56" HorizontalAlignment="Left" Margin="9,0,0,0" IsHitTestVisible="False">
+          <fx:Brake x:Name="pause" Width="56" Height="56" Visibility="Collapsed" Opacity="{Binding Pedal,ElementName=face}"/>
+        </Grid>
+        <Border Name="focus" BorderBrush="#E7FFD0" BorderThickness="1" CornerRadius="24" Opacity="0" IsHitTestVisible="False"/>
+      </Grid>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter TargetName="face" Property="Hot" Value="True"/>
+          <Setter TargetName="pause" Property="Touch" Value="True"/>
+        </Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="Opacity" Value=".85"/></Trigger>
+        <Trigger Property="IsPressed" Value="True"><Setter TargetName="face" Property="Pressed" Value="True"/></Trigger>
+        <Trigger Property="Tag" Value="&#xE769;">
+          <Setter TargetName="pause" Property="Visibility" Value="Visible"/>
+          <Setter TargetName="face" Property="Running" Value="True"/>
+        </Trigger>
+        <Trigger SourceName="pause" Property="Playing" Value="True">
+          <Setter TargetName="pause" Property="Visibility" Value="Visible"/>
+        </Trigger>
+        <Trigger SourceName="pause" Property="HoldFace" Value="True">
+          <Setter TargetName="face" Property="Running" Value="True"/>
+        </Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate>
     <Style x:Key="Accent" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="{StaticResource Iris}"/>
       <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="14,0"/><Setter Property="Height" Value="36"/>
@@ -440,7 +443,7 @@
             <TextBlock Name="HeroSpeed" Text="{Binding Speed}" Foreground="#E0E2E6" FontSize="14" Margin="0,9,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Speed}"/>
             <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
               <Button Name="HeroAct" Content="{Binding HeroAction}" Tag="{Binding Icon}" ToolTip="{Binding HeroTip}" IsEnabled="{Binding ActionEnabled}"
-                      Foreground="#121315" FontSize="16" FontWeight="Bold" Background="#FAFAFC" Width="164" Height="62" Padding="14,0,18,0"/>
+                      Template="{StaticResource HeroControl}" AutomationProperties.Name="{Binding HeroAction}" Width="164" Height="62"/>
               <Button Name="HeroFolder" AutomationProperties.Name="打开所在目录" Width="46" Height="46" Style="{StaticResource NightIcon}" Tag="&#xE838;" Margin="16,0,8,0" Background="#32FFFFFF" ToolTip="打开所在目录"/>
               <Button Name="HeroMore" AutomationProperties.Name="更多操作" Width="46" Height="46" Style="{StaticResource NightIcon}" Tag="&#xE712;" Background="#32FFFFFF" ToolTip="更多操作"/>
             </StackPanel>
