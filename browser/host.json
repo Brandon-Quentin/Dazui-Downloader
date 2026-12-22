@@ -1,0 +1,9 @@
+{
+  "name": "com.dazui.preview",
+  "description": "Dazui Downloader local preview",
+  "path": "DazuiPreview.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://cgnalddpngkmbhnjoaomaikeekcbldfe/"
+  ]
+}

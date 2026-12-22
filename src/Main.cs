@@ -189,6 +189,7 @@ namespace Qingzhou {
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png"))
                 Get<Image>("Brand").Source=System.Windows.Media.Imaging.BitmapFrame.Create(stream,
                     System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            win.Loaded+=(s,e)=>BrowserPreview.Enable(config.CopyPoster);
             win.Loaded+=async(s,e)=>{
                 try{
                     foreach(var r in legacyFiles){
@@ -251,6 +252,7 @@ namespace Qingzhou {
             win.Closing+=OnClosing;
             previewSave.Tick+=(s,e)=>SaveQueue();
             win.Closed+=(s,e)=>{
+                BrowserPreview.Enable(false);
                 ListenForCopies(false);clipboard.Stop();refresh.Stop();meter.Stop();
                 lifetime.Cancel();ClearCopiedPoster();
                 foreach(var row in rows)row.ReleaseCopy();
@@ -788,6 +790,7 @@ namespace Qingzhou {
             lastClipboard=n;
         }
         void ConfigureClipboard(){
+            if(win.IsLoaded)BrowserPreview.Enable(config.CopyPoster);
             ListenForCopies(config.CopyPoster);
             ClearCopiedPoster();
             lastClipboard=GetClipboardSequenceNumber();

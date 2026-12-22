@@ -104,21 +104,36 @@ namespace Qingzhou {
                 lookup=cancel;
                 var token=cancel.Token;
                 try{
+                    bool Current()=>!token.IsCancellationRequested && !removedFromQueue && State=="待下载";
+                    var title=new Progress<string>(value=>{
+                        if(!Current() || !string.IsNullOrWhiteSpace(Data.Title ?? copyTitle) || string.IsNullOrWhiteSpace(value))return;
+                        SetTitle(value);
+                        PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(Name)));
+                        previewUpdated?.Invoke();
+                    });
+                    // A local browser hit needs neither a network slot nor an extractor process.
+                    if(fromCopy){
+                        var picture=await BrowserPreview.Lookup(Url,title,token);
+                        if(!Current())return;
+                        if(picture!=null){
+                            var thumb=await Task.Run(()=>Covers.BrowserImage(picture),token);
+                            if(!Current())return;
+                            if(thumb!=null){
+                                cover=thumb;
+                                PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(CoverImage)));
+                                if(thumb.PixelWidth>=640){copiedImage=picture;return;}
+                                // Small list thumbnails render immediately but do not replace site artwork.
+                            }
+                        }
+                    }
                     await lookups.WaitAsync(token);
                     try{
                         if(SitePacing.Waiting(Url,true))return;
                         cancel.CancelAfter(16000);
-                        bool Current()=>!token.IsCancellationRequested && !removedFromQueue && State=="待下载";
-                        var title=new Progress<string>(value=>{
-                            if(!Current() || !string.IsNullOrWhiteSpace(Data.Title) || string.IsNullOrWhiteSpace(value))return;
-                            SetTitle(value);
-                            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(Name)));
-                            previewUpdated?.Invoke();
-                        });
                         string id=Covers.YouTubeId(new Uri(Url));
                         string link=Url;
                         // Start the CDN request on the same worker, even during a busy paste animation.
-                        bool direct=cover==null && Engine.IsPornHub(link);
+                        bool direct=(cover==null || fromCopy) && Engine.IsPornHub(link);
                         var page=Task.Run(()=>{
                             var uri=Covers.PageInfo(cfg,link,token,title);
                             token.ThrowIfCancellationRequested();
@@ -133,6 +148,10 @@ namespace Qingzhou {
                         }
                         var (image,directBytes)=await page;
                         if(!Current() || SitePacing.Waiting(Url,true))return;
+                        if(direct && cover!=null){
+                            if(directBytes!=null)RequestCover(null,cfg,directBytes);
+                            return;
+                        }
                         if(bytes!=null || cover!=null){
                             if(string.IsNullOrWhiteSpace(Data.Title))
                                 await Task.Run(()=>Engine.PosterOnly(cfg,Url,token,title,true),token);
@@ -484,6 +503,15 @@ namespace Qingzhou {
         internal static void Forget(string link){
             foreach(string suffix in new[]{"",".site",".frame"})
                 try{File.Delete(Cache(link,suffix));}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+        internal static BitmapImage BrowserImage(byte[] bytes){
+            try{
+                using(var stream=new MemoryStream(bytes)){
+                    var frame=BitmapFrame.Create(stream,BitmapCreateOptions.IgnoreColorProfile,BitmapCacheOption.None);
+                    if(frame.PixelWidth<144 || frame.PixelHeight<80 || frame.PixelWidth>1280 || frame.PixelHeight>1280)return null;
+                    return Decode(bytes,Math.Min(frame.PixelWidth,640));
+                }
+            }catch(Exception){return null;}
         }
         internal static BitmapImage MemoryPreview(byte[] bytes){
             try{return Decode(bytes,640);}catch(Exception){return null;}

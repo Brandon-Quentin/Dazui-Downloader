@@ -22,3 +22,7 @@
 bin/
 obj/
 
+
+/浏览器扩展/
+!browser/extension/manifest.json
+!browser/host.json
