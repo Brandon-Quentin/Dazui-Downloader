@@ -4,7 +4,7 @@
 
 MIT covers the original Dazui Downloader source code. The project name, logo, icons, promotional artwork, third-party content visible in screenshots, and third-party software are outside that grant. Their respective owners retain their rights.
 
-## Windows x64 · v1.8.1
+## Windows x64 · v1.9.3
 
 离线安装包随附下列未经修改的独立命令行程序。安装后可在 `工具` 下找到 `LICENSE.txt`、`NOTICES.md` 和本文。许可原文及构建信息见 [NOTICES.md](NOTICES.md)。以下源码链接可直接下载，获取源码无需购买。
 

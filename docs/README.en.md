@@ -1,7 +1,7 @@
 <div align="center">
   <img src="images/cover.png" width="100%" alt="Dazui Downloader, a Windows desktop app for yt-dlp, with a live batch download queue">
   <p><a href="../README.md">简体中文</a> · <strong>English</strong> · <a href="#supported-sites">Supported sites</a> · <a href="#upgrades-and-migration">Upgrades</a> · <a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases">Releases</a></p>
-  <sub>v1.8.1 · Windows 10 / 11 x64 · .NET Framework 4.8 · <a href="../LICENSE">MIT</a></sub>
+  <sub>v1.9.3 · Windows 10 / 11 x64 · .NET Framework 4.8 · <a href="../LICENSE">MIT</a></sub>
 </div>
 
 # Dazui Downloader
@@ -11,7 +11,7 @@
 <p align="center">
   <img src="images/progress.gif" width="100%" alt="A Maextro V800 moves with the download. Clicking Pause breaks the brake pedal at its upper mount and stops the car.">
   <br>
-  <sub>v1.8.1 · The car tracks progress. On pause, the heel stays planted as the pedal snaps and falls across the window (simulation).</sub>
+  <sub>v1.9.3 · Hover to preview the cover and click the brake pedal to pause (simulated tasks).</sub>
 </p>
 
 ## Download
@@ -29,13 +29,13 @@ The full installer checks the bundled files against SHA-256 hashes without going
 1. Run the full installer, choose a writable folder and select **离线安装** (Install offline).
 2. Paste video URLs with **Ctrl + V** or import a text file with **Ctrl + O**. Use one URL per line. Review the list and select **确认导入** (Confirm import).
 3. Choose **下载参数** (Download options) to set resolution, frame rate, audio quality, subtitles and format. The highest available setting is **最高**.
-4. Use **全部开始** (Start all) or select tasks and click **开始** (Start). Use **定位** (Locate) to find a completed file.
+4. Use **全部开始** (Start all) or select tasks and click **开始** (Start). Open **已完成** (Completed) and choose **定位** (Locate) to find the file.
 
 > **Duplicate imports move the original file by default.** When the history and local file match, the file moves to the new import date's folder. The previous folder retains no copy. Disable **重复导入时移动原文件** on the home screen to leave the original in place and skip the duplicate download.
 
 ![Public videos from Bilibili, YouTube, Weibo, Dailymotion and Niconico downloading in Dazui](images/main.png)
 
-<p align="center"><sub>v1.8.0 · Six public videos from Bilibili, YouTube, Weibo, Dailymotion and Niconico. Transfer rates reflect this test run.</sub></p>
+<p align="center"><sub>v1.9.3 · Six public videos from Bilibili, YouTube, Weibo, Dailymotion and Niconico. The screenshot shows measured speeds with a per-task limit.</sub></p>
 
 ## Supported sites
 
@@ -79,6 +79,10 @@ Under **设置 → 网络与登录 → 网站登录状态**, select Edge, Chrome
 
 ## Queue and storage
 
+**全部任务** (All tasks) lists unfinished work. **已完成** (Completed) lists finished and skipped tasks, newest first.
+
+Hover over a thumbnail for a larger preview from the local cache. When site artwork is unavailable, the app can use a video frame. For completed Pornhub tasks, use **更新封面** (Refresh covers) or right-click selected items to replace older low-resolution covers without downloading the videos again.
+
 The Maextro V800 follows download progress. Hover over Pause to bring the shoe to the brake pedal. A click sends the pause request immediately and plays a 1.6-second animation of the pedal breaking away from its upper mount. Select Play to resume. Animations are disabled when Windows animations are off or high contrast is on.
 
 - **Import and filter.** Preview duplicates and invalid links before adding tasks. Search by title, domain, URL or date with **Ctrl + F**. Batch actions respect the selected tasks and current filter.
@@ -96,7 +100,7 @@ The Maextro V800 follows download progress. Hover over Pause to bring the shoe t
 
 ![Multiple tasks selected](images/bulk.png)
 
-<p align="center"><sub>v1.8.0 · All six downloads completed. Select tasks to copy links or delete files in bulk.</sub></p>
+<p align="center"><sub>v1.9.3 · All six downloads completed. The newest appears first, with three items selected for bulk actions.</sub></p>
 
 <p align="center"><img src="images/delete.png" width="558" alt="Review file count, total size and Recycle Bin selection before deleting"></p>
 

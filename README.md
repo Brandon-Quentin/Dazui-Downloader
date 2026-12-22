@@ -3,15 +3,15 @@
   <p>
     <strong>简体中文</strong>　·　<a href="docs/README.en.md">English</a>　·　<a href="#sites">支持的网站</a>　·　<a href="#install">升级与迁移</a>　·　<a href="https://github.com/Brandon-Quentin/Dazui-Downloader/releases">版本记录</a>
   </p>
-  <sub>v1.8.1　·　Windows 10 / 11 x64　·　.NET Framework 4.8　·　<a href="LICENSE">MIT</a></sub>
+  <sub>v1.9.3　·　Windows 10 / 11 x64　·　.NET Framework 4.8　·　<a href="LICENSE">MIT</a></sub>
 </div>
 
 **大嘴下载器** 是基于 yt-dlp 的 Windows 在线视频下载器，支持批量任务、画质与音轨选择、断点续传、历史去重及按日期归档。
 
 <p align="center">
-  <img src="docs/images/progress.gif" width="100%" alt="尊界 V800 随下载进度前进，点击暂停后刹车踏板从上端断开，小车停下">
+  <img src="docs/images/progress.gif" width="100%" alt="悬停查看上海航拍封面，尊界 V800 随进度前进，点击暂停后踏板断开、小车停下">
   <br>
-  <sub>v1.8.1 · 小车随进度前行，暂停时脚跟贴地，前掌踩断踏板，踏板飞出按钮后落下（模拟任务）</sub>
+  <sub>v1.9.3 · 悬停预览视频封面，点击刹车踏板暂停下载（模拟任务）</sub>
 </p>
 
 ## 下载
@@ -30,13 +30,13 @@
 1. **安装**　运行完整离线安装包，选择可写的独立目录，点击「离线安装」。如需升级，请先退出旧版并选择原目录。
 2. **导入**　按 **Ctrl + V** 粘贴视频链接，或拖入 TXT 文件。批量导入时每行一个链接，核对列表后选择「确认导入」。
 3. **下载**　选择「全部开始」，或勾选指定任务后选择「开始」。
-4. **定位**　下载完成后，选择任务右侧的「定位」查看文件。默认保存至 `下载/YYYYMMDD/`，日期以任务加入时间为准。
+4. **定位**　任务完成后自动移至「已完成」，最近完成的排在最前。选择任务右侧的「定位」查看文件。默认保存至 `下载/YYYYMMDD/`，日期以任务加入时间为准。
 
 > **重复导入时移动原文件**　首页开关默认开启。命中本地历史文件时，原文件移到本次导入日期的目录，原目录不保留副本。关闭后保留原位并跳过重复下载。
 
 ![大嘴下载器实际下载中国空间站、上海延时摄影和动画预告等公开视频](docs/images/main.png)
 
-<p align="center"><sub>v1.8.0 实测 · 六条公开视频来自哔哩哔哩、YouTube、微博、Dailymotion 和 Niconico。图中速度为录制时的实际值。</sub></p>
+<p align="center"><sub>v1.9.3 实测 · 六条公开视频来自哔哩哔哩、YouTube、微博、Dailymotion 和 Niconico。本次演示设置了单任务限速，图中为实际传输速度。</sub></p>
 
 ## 检查更新
 
@@ -144,6 +144,9 @@
 | 批量导入 | 按 **Ctrl + O** 选择一个或多个 TXT 文件。导入前可核对新增、重复、已下载和无效链接 |
 | 剪贴板监听 | 启用「监听剪贴板」后，新复制的链接自动加入队列，下载需手动开始。每次启动默认关闭 |
 | 暂停与续传 | 支持单项或批量暂停、继续下载。断点续传取决于视频来源 |
+| 任务分类 | 「全部任务」只显示未完成的任务。下载成功或已跳过的任务在「已完成」中查看 |
+| 封面预览 | 鼠标悬停在封面上可按原比例查看大图。预览读取本地缓存，清晰度取决于源图。缺少原站封面时可使用本地视频截帧 |
+| 更新封面 | 已完成的 Pornhub 任务支持手动更新。点击「已完成」中的「更新封面」批量获取，或选中任务后右键更新。旧版低分辨率缓存可通过此操作替换，无需重新下载视频 |
 | 搜索与筛选 | 按 **Ctrl + F** 搜索标题、域名、网址或八位日期，如 `20260506`。通过列表上方的标签筛选任务状态 |
 | 任务重试 | 支持查看任务详情、单项重试和批量重试 |
 | 仅移出列表 | 保留视频、分片和下载历史。「撤销」可恢复本次运行中最近一次移出的任务 |
@@ -157,7 +160,7 @@
 
 ![多选任务与批量操作](docs/images/bulk.png)
 
-<p align="center"><sub>v1.8.0 实测 · 六项下载均已完成，勾选任务后可批量复制链接或删除文件。</sub></p>
+<p align="center"><sub>v1.9.3 实测 · 六项下载均已完成，列表按完成时间倒序排列，选中三项后可批量复制链接或删除文件。</sub></p>
 
 <p align="center"><img src="docs/images/delete.png" width="558" alt="删除前核对文件数量、占用空间和回收站选项"></p>
 
@@ -221,7 +224,7 @@
 | 便携版部署 | 解压 [便携版 ZIP](https://github.com/Brandon-Quentin/Dazui-Downloader/releases/latest/download/Dazui-Downloader-win-x64.zip)。压缩包不含下载组件，首次使用需在解压目录中通过 Windows PowerShell 5.1 或 PowerShell 7 运行 `./setup.ps1`，或手动配置组件 |
 | 跨设备迁移 | 退出程序后复制整个软件目录，包括 `数据`、`工具` 和 `下载`。自定义的外部下载目录需单独迁移 |
 
-队列和历史记录包含原始链接，可能带有访问参数。反馈问题时请隐去链接、文件名、个人路径和代理信息，避免上传运行目录。
+封面缓存在 `数据/封面`，队列和历史记录包含原始链接，可能带有访问参数。反馈问题时请隐去链接、文件名、个人路径和代理信息，避免上传运行目录。
 
 <details open>
 <summary><strong>便携版组件配置</strong></summary>
@@ -258,6 +261,7 @@
 | 源码 | 内容 |
 | --- | --- |
 | [Main.xaml](src/Main.xaml) 和 [Main.cs](src/Main.cs) | 界面与任务调度 |
+| [Covers.cs](src/Covers.cs) | 封面读取、缓存与悬停预览 |
 | [Motion.cs](src/Motion.cs) | 进度条与暂停按钮动效 |
 | [Import.cs](src/Import.cs) 和 [History.cs](src/History.cs) | 导入预检、去重、文件找回与归档 |
 | [Engine.cs](src/Engine.cs) 和 [Transfer.cs](src/Transfer.cs) | 下载进程、流量统计、并发调节与校验 |
