@@ -21,12 +21,14 @@ namespace Qingzhou {
         long total;
         volatile bool processing;
         public bool Processing=>processing;
+        internal volatile bool NetworkDone;
         long currentBytes;
         public int Threads;
         public double Rate {get;private set;}
         public long Total {get{lock(high)return total;}}
         public int TakeErrors()=>Interlocked.Exchange(ref errors,0);
-        public void Retry()=>Interlocked.Increment(ref errors);
+        public bool Retried {get;private set;}
+        public void Retry(){Retried=true;Interlocked.Increment(ref errors);}
         public void Add(string id,long bytes,double time=-1) {
             if(bytes<0)return;
             lock(high){
@@ -66,6 +68,55 @@ namespace Qingzhou {
             percent=int.Parse(m.Groups[4].Value);
             if(percent<100 && bytes>0)Add("aria:"+m.Groups[1].Value,bytes);
             return true;
+        }
+    }
+
+    // Back off new work on the affected site only. Existing downloads keep
+    // yt-dlp's own retry policy. No URLs or response data are persisted.
+    internal static class SitePacing {
+        static readonly Dictionary<string,DateTime> until=new Dictionary<string,DateTime>();
+        static readonly HashSet<string> healthy=new HashSet<string>();
+        internal static string Key(string link){
+            string host=new Uri(link).IdnHost.ToLowerInvariant().TrimEnd('.');
+            if(host=="youtu.be")return "youtube.com";
+            if(host=="b23.tv")return "bilibili.com";
+            return SiteCookies.Site(host)??host;
+        }
+        internal static bool Fast(string link){
+            lock(until)return healthy.Contains(Key(link));
+        }
+        internal static void Finished(string link,bool clean){
+            string key=Key(link);
+            lock(until){
+                if(!clean){healthy.Remove(key);return;}
+                if(until.TryGetValue(key,out var resume)){
+                    if(resume<=DateTime.UtcNow)until.Remove(key);
+                }else healthy.Add(key);
+            }
+        }
+        internal static bool Waiting(string link,bool includeRecovery=false){
+            lock(until){
+                if(until.Count==0)return false;
+                string key=Key(link);
+                if(!until.TryGetValue(key,out var time))return false;
+                if(time>DateTime.UtcNow)return true;
+                if(time.AddMinutes(2)>DateTime.UtcNow)return includeRecovery;
+                until.Remove(key);
+                return false;
+            }
+        }
+        internal static void Observe(string link,string line){
+            if(string.IsNullOrEmpty(line) || !line.Contains("429") ||
+               !Regex.IsMatch(line,@"(?:HTTP(?: Error|/\d(?:\.\d)?)?|status[=:]?)\s*429\b|\b429 Too Many Requests\b",RegexOptions.IgnoreCase))return;
+            int seconds=30;
+            var delay=Regex.Match(line,@"Retry-After[:= ]+(\d+)",RegexOptions.IgnoreCase);
+            if(delay.Success && int.TryParse(delay.Groups[1].Value,out int retry))seconds=Math.Max(seconds,retry);
+            var time=DateTime.UtcNow.AddSeconds(seconds);
+            string key=Key(link);
+            lock(until){
+                healthy.Remove(key);
+                if(!until.TryGetValue(key,out var old) || old<time)until[key]=time;
+            }
         }
     }
 

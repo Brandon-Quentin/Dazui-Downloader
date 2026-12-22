@@ -25,13 +25,17 @@
             <Border x:Name="shine" Background="#32739D87" Opacity="0" CornerRadius="10"/>
             <Border Padding="{TemplateBinding Padding}">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <TextBlock x:Name="symbol" Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" FontSize="{TemplateBinding FontSize}" FontWeight="Normal" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <Path x:Name="folder" Visibility="Collapsed" Margin="0,0,7,0" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.45" StrokeLineJoin="Round" VerticalAlignment="Center" Data="M1,3 Q1,2 2,2 L6,2 L8.5,4 H15 Q16,4 16,5 V13 Q16,14 15,14 H2 Q1,14 1,13 Z M1,6 H16"/>
-                <Grid>
-                  <Path x:Name="play" Visibility="Collapsed" Margin="0,0,8,0" Height="13" Width="11" Stretch="Fill" Fill="{TemplateBinding Foreground}" Data="M1,2 Q1,0 3,1 L12,6 Q14,7 12,8 L3,13 Q1,14 1,12Z"/>
-                  <fx:Brake x:Name="pause" Width="34" Height="34" Visibility="Collapsed" Margin="0,0,5,0" ClipToBounds="True"/>
+                <Grid x:Name="iconSlot" VerticalAlignment="Center">
+                  <TextBlock x:Name="symbol" Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" FontSize="{TemplateBinding FontSize}" FontWeight="Normal" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <Path x:Name="folder" Visibility="Collapsed" Margin="0,0,7,0" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.45" StrokeLineJoin="Round" VerticalAlignment="Center" Data="M1,3 Q1,2 2,2 L6,2 L8.5,4 H15 Q16,4 16,5 V13 Q16,14 15,14 H2 Q1,14 1,13 Z M1,6 H16"/>
+                  <Grid>
+                    <Path x:Name="play" Visibility="Collapsed" Margin="0,0,8,0" Height="13" Width="11" Stretch="Fill" Fill="{TemplateBinding Foreground}" Data="M1,2 Q1,0 3,1 L12,6 Q14,7 12,8 L3,13 Q1,14 1,12Z"/>
+                    <fx:Brake x:Name="pause" Width="34" Height="34" Visibility="Collapsed" Margin="0,0,5,0" ClipToBounds="True"/>
+                  </Grid>
                 </Grid>
-                <ContentPresenter VerticalAlignment="Center"/>
+                <Grid x:Name="captionSlot" VerticalAlignment="Center">
+                  <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                </Grid>
               </StackPanel>
             </Border>
           </Grid>
@@ -48,7 +52,13 @@
             </Trigger>
             <Trigger Property="Name" Value="HeroAct">
               <Setter TargetName="pause" Property="Width" Value="56"/><Setter TargetName="pause" Property="Height" Value="56"/>
-              <Setter TargetName="pause" Property="Margin" Value="0,0,9,0"/>
+              <Setter TargetName="iconSlot" Property="Width" Value="56"/>
+              <Setter TargetName="iconSlot" Property="Margin" Value="0,0,5,0"/>
+              <Setter TargetName="captionSlot" Property="Width" Value="70"/>
+              <Setter TargetName="pause" Property="Margin" Value="0"/>
+              <Setter TargetName="play" Property="Margin" Value="2,0,0,0"/>
+              <Setter TargetName="symbol" Property="Margin" Value="0"/>
+              <Setter TargetName="folder" Property="Margin" Value="0"/>
               <Setter TargetName="plate" Property="CornerRadius" Value="31"/><Setter TargetName="shine" Property="CornerRadius" Value="31"/>
               <Setter TargetName="play" Property="Height" Value="18"/><Setter TargetName="play" Property="Width" Value="16"/>
             </Trigger>
@@ -93,6 +103,8 @@
             <MultiTrigger>
               <MultiTrigger.Conditions>
                 <Condition Property="IsPressed" Value="True"/>
+                <!-- The fixed hero action keeps its outline and hit target throughout the pedal animation. -->
+                <Condition SourceName="iconSlot" Property="Width" Value="Auto"/>
                 <Condition SourceName="pause" Property="Visibility" Value="Collapsed"/>
               </MultiTrigger.Conditions>
               <MultiTrigger.EnterActions><BeginStoryboard><Storyboard>
@@ -339,8 +351,6 @@
         <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="36"/><RowDefinition Height="27"/></Grid.RowDefinitions>
         <Border Background="#212327" CornerRadius="13">
           <Grid>
-            <Path Data="{x:Static fx:CardStrip.LinkMark}" Width="28" Height="28" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
-                  Stroke="#C8F379" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
             <fx:Artwork Name="CardPoster" Source="{Binding CoverImage}" CornerRadius="13" Cursor="Hand" RenderOptions.BitmapScalingMode="HighQuality" ToolTipService.InitialShowDelay="250" ToolTipService.BetweenShowDelay="0" ToolTipService.ShowDuration="2147483647">
               <Border.ToolTip>
                 <ToolTip Placement="Top" HorizontalOffset="10" HasDropShadow="False" IsHitTestVisible="False" Template="{StaticResource PosterTip}"/>
@@ -430,7 +440,7 @@
             <TextBlock Name="HeroSpeed" Text="{Binding Speed}" Foreground="#E0E2E6" FontSize="14" Margin="0,9,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Speed}"/>
             <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
               <Button Name="HeroAct" Content="{Binding HeroAction}" Tag="{Binding Icon}" ToolTip="{Binding HeroTip}" IsEnabled="{Binding ActionEnabled}"
-                      Foreground="#121315" FontSize="16" FontWeight="Bold" Background="#FAFAFC" MinWidth="144" Height="62" Padding="17,0,23,0"/>
+                      Foreground="#121315" FontSize="16" FontWeight="Bold" Background="#FAFAFC" Width="164" Height="62" Padding="14,0,18,0"/>
               <Button Name="HeroFolder" AutomationProperties.Name="打开所在目录" Width="46" Height="46" Style="{StaticResource NightIcon}" Tag="&#xE838;" Margin="16,0,8,0" Background="#32FFFFFF" ToolTip="打开所在目录"/>
               <Button Name="HeroMore" AutomationProperties.Name="更多操作" Width="46" Height="46" Style="{StaticResource NightIcon}" Tag="&#xE712;" Background="#32FFFFFF" ToolTip="更多操作"/>
             </StackPanel>

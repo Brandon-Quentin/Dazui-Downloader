@@ -75,6 +75,7 @@ namespace Qingzhou {
             return copy;
         }
         internal SiteCookies Cookies;
+        internal bool QuickParse;
         // Missing SystemProxy in a legacy configuration means the user chose manual or direct.
         public static Config Fresh()=>new Config {SystemProxy=true};
         public static Config Load()=>File.Exists(Files.Settings)?Files.Read<Config>(Files.Settings):Fresh();
@@ -215,7 +216,7 @@ namespace Qingzhou {
                 "--windows-filenames","--trim-filenames","200","--no-overwrites","--download-archive",Path.Combine(temp,"pending.txt"),
                 "--concurrent-fragments",threads.ToString(CultureInfo.InvariantCulture),
                 "--retries",options.Get("Retries"),"--fragment-retries",options.Get("Fragments"),"--file-access-retries",options.Get("Access"),
-                "--retry-sleep","fragment:exp=2:60","--sleep-requests",c.Turbo?"0.5":"2",
+                "--retry-sleep","fragment:exp=2:60","--sleep-requests",!c.Turbo?"2":c.QuickParse?"0.25":"0.5",
                 "--socket-timeout",options.Get("Timeout"),"--abort-on-unavailable-fragments","--abort-on-error","--no-playlist",
                 "--ffmpeg-location",Files.Tools,"--encoding","utf-8","--no-color","--newline",
                 "--print","before_dl:Q_EXPECT:%(duration)s",
@@ -238,7 +239,8 @@ namespace Qingzhou {
             if(options.CanSubs && options.Get("Subs")!="off")
                 args.AddRange(new[]{"-o","subtitle:"+Path.Combine(temp.Replace("%","%%"),"captions.%(ext)s")});
             // Use the extractor's own session and thumbnail selection. Keep the file in the job sandbox.
-            args.AddRange(new[]{"--write-thumbnail","-o","thumbnail:"+Path.Combine(temp.Replace("%","%%"),"cover.%(ext)s")});
+            if(!File.Exists(Path.Combine(temp,"cover.jpg")))
+                args.AddRange(new[]{"--write-thumbnail","-o","thumbnail:"+Path.Combine(temp.Replace("%","%%"),"cover.%(ext)s")});
             if(!c.Turbo) args.AddRange(new[]{"--sleep-interval","3","--max-sleep-interval","10"});
             if(c.Safari) args.AddRange(new[]{"--impersonate","safari"});
             return YtProcess(args,temp);
@@ -259,7 +261,7 @@ namespace Qingzhou {
         }
 
         // Explicit refresh of an existing item. No download archive, media, subtitles or post-processing.
-        internal static (string url,byte[] bytes) PosterOnly(Config c,string url,CancellationToken cancel){
+        internal static (string url,byte[] bytes) PosterOnly(Config c,string url,CancellationToken cancel,IProgress<string> title=null,bool titleOnly=false){
             if(!Covers.Valid(url,out _))throw new ArgumentException();
             string temp=Path.Combine(Files.Temp,"qz-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temp);
@@ -267,8 +269,8 @@ namespace Qingzhou {
                 var args=new List<string>{
                     "--ignore-config","--no-update","--no-cache-dir","--no-playlist","--playlist-end","1",
                     "--proxy",ProxyRoute.Resolve(c,url),"--socket-timeout","10","--retries","1","--extractor-retries","1",
-                    "--skip-download","--write-thumbnail","--ignore-no-formats-error","--encoding","utf-8",
-                    "--print","before_dl:Q_COVER:%(thumbnail)j","-o","thumbnail:"+Path.Combine(temp.Replace("%","%%"),"cover.%(ext)s"),
+                    "--skip-download",titleOnly?"--no-write-thumbnail":"--write-thumbnail","--ignore-no-formats-error","--encoding","utf-8",
+                    "--print","before_dl:Q_TITLE:%(title)j","--print","before_dl:Q_COVER:%(thumbnail)j","-o","thumbnail:"+Path.Combine(temp.Replace("%","%%"),"cover.%(ext)s"),
                     "-a","-"
                 };
                 if(c.Safari)args.AddRange(new[]{"--impersonate","safari"});
@@ -286,7 +288,12 @@ namespace Qingzhou {
                     p.Start();group.Attach(p);
                     using(stop.Token.Register(group.Dispose)){
                         string address=null;
-                        p.OutputDataReceived+=(o,e)=>{if(e.Data!=null && e.Data.StartsWith("Q_COVER:"))address=Unquote(e.Data.Substring(8));};
+                        p.OutputDataReceived+=(o,e)=>{
+                            if(e.Data==null)return;
+                            if(e.Data.StartsWith("Q_COVER:"))address=Unquote(e.Data.Substring(8));
+                            if(e.Data.StartsWith("Q_TITLE:"))title?.Report(Unquote(e.Data.Substring(8)));
+                        };
+                        p.ErrorDataReceived+=(o,e)=>SitePacing.Observe(url,e.Data);
                         p.BeginOutputReadLine();p.BeginErrorReadLine();
                         p.StandardInput.WriteLine(new Uri(url).AbsoluteUri);
                         p.StandardInput.Close();p.WaitForExit();
@@ -310,9 +317,12 @@ namespace Qingzhou {
                 else using(var input=new FileStream(Files.Archive,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
                     using(var output=File.Create(archive))input.CopyTo(output);
                 long offset=new FileInfo(archive).Length;
-                var r=Download(config,url,destination,cancel,report,temp,tag,meter,cover);
+                bool reuse=!config.Defaults.AudioOnly && Covers.StageRecent(url,temp);
+                var r=Download(config,url,destination,cancel,report,temp,tag,meter,reuse?null:cover);
                 meter.FinishStream();
+                if(!r.Skipped)SitePacing.Finished(url,r.Error==null && !meter.Retried);
                 if(r.Error==null && !r.Skipped) {
+                    meter.NetworkDone=true;
                     try {
                         r.Digest=EmbedPoster(r,tag,temp,config.Defaults,cancel,report);
                         if(r.Digest==null){
@@ -412,6 +422,7 @@ namespace Qingzhou {
                         return;
                     }
                     last=s;
+                    SitePacing.Observe(url,s);
                     if(s.Contains("status=") || s.Contains("HTTP Error ")) {
                         var status=Regex.Match(s,@"(?:\bstatus=|HTTP Error )([45]\d\d)\b");
                         if(status.Success)httpStatus=status.Groups[1].Value;

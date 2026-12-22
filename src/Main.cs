@@ -82,6 +82,7 @@ namespace Qingzhou {
             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(""));
         }
         public void Set(string state,string message=null) {
+            if(state!="待下载")StopPreview();
             Data.State=state; Data.Error=message;
             if(!Done)Data.CompletedUtc=0;
             else if(CompletedUtc==0)Data.CompletedUtc=DateTime.UtcNow.Ticks;
@@ -239,7 +240,8 @@ namespace Qingzhou {
             };
             Click("Exit",win.Close);
             win.Closing+=OnClosing;
-            win.Closed+=(s,e)=>{lifetime.Cancel();clipboard.Stop();refresh.Stop();meter.Stop();};
+            previewSave.Tick+=(s,e)=>SaveQueue();
+            win.Closed+=(s,e)=>{lifetime.Cancel();if(previewSave.IsEnabled)SaveQueue();clipboard.Stop();refresh.Stop();meter.Stop();};
             Click("Paste",()=>Paste(false));
             Click("EmptyPaste",()=>Paste(false,"EmptyPaste"));
             Click("EmptyImport",Import);
@@ -337,7 +339,8 @@ namespace Qingzhou {
                     r.RefreshSpeed();
                 }
                 Plot(rate);
-                if(scheduler.Tick(rate,retries,measuring))Pump();else UpdateSpeed();
+                if(scheduler.Tick(rate,retries,measuring) || (waitingForSite && pending.Any(Ready)))Pump();
+                else UpdateSpeed();
             };
             refresh.Tick+=(s,e)=>UpdatePath();
             refresh.Start();
@@ -689,7 +692,13 @@ namespace Qingzhou {
             Label("Network").Text=(config.Cookies==null?"":(config.Cookies.Browser??"Cookie 文件")+"  ·  ")+
                 (config.SystemProxy?"跟随系统代理":config.UseProxy?"手动代理":"直连");
         }
+        readonly DispatcherTimer previewSave=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(600)};
+        void PreviewUpdated(){
+            if(query.Length>0)Update();
+            previewSave.Start();
+        }
         void SaveQueue() {
+            previewSave.Stop();
             try {
                 Files.Save(Files.Queue,rows.Select(r=>r.Data).ToList());
                 savingFailed=false;
@@ -797,12 +806,14 @@ namespace Qingzhou {
                 if(row!=null) {
                     if(row.Tab==4 || row.State=="待下载" && row.Data.AddedDay!=day) {
                         row.Data.AddedDay=day;row.Data.Folder=null;row.Set("待下载");
+                        if(!silent)row.PreparePreview(config,lifetime.Token,PreviewUpdated);
                         rows.Move(rows.IndexOf(row),count++);
                         if(firstAdded==null)firstAdded=row;
                     }else dupes++;
                     continue;
                 }
                 row=new Row(new Job{Url=s,AddedDay=day,RetryUnverified=history.WasDeleted(s)});
+                if(!silent)row.PreparePreview(config,lifetime.Token,PreviewUpdated);
                 rows.Insert(count++,row);
                 if(firstAdded==null)firstAdded=row;
             }
@@ -908,25 +919,39 @@ namespace Qingzhou {
             foreach(var r in list)r.Set("排队中");
             if(priority)pending.InsertRange(0,list);else pending.AddRange(list);
             Pump();
-            if(priority && pending.Contains(list[0]))Tell("并行任务已满，此任务将在下一个空位开始");
+            if(priority && !waitingForSite && pending.Contains(list[0]))Tell("并行任务已满，此任务将在下一个空位开始");
         }
+        bool waitingForSite;
+        bool Ready(Row row){
+            if(!SitePacing.Waiting(row.Url,true))return true;
+            if(SitePacing.Waiting(row.Url))return false;
+            string site=SitePacing.Key(row.Url);
+            return !active.Keys.Any(r=>SitePacing.Key(r.Url)==site);
+        }
+        // Overlap one local verification/remux with the next download, never an extra network slot.
+        bool CanLaunch()=>active.Count<scheduler.Slots || (scheduler.Auto && active.Count==scheduler.Slots &&
+            active.Keys.Any(r=>r.Meter?.NetworkDone==true && r.State!="暂停中"));
         void Pump() {
-            while(!pausingAll && !closing && active.Count<scheduler.Slots && pending.Count>0){
-                var r=pending[0];pending.RemoveAt(0);
+            waitingForSite=false;
+            while(!pausingAll && !closing && pending.Count>0 && CanLaunch()){
+                int index=pending.FindIndex(Ready);
+                if(index<0){waitingForSite=true;break;}
+                var r=pending[index];pending.RemoveAt(index);
                 if(!rows.Contains(r) || r.State!="排队中")continue;
                 var source=new CancellationTokenSource();
                 active.Add(r,source);
-                r.Meter=new Transfer{Threads=scheduler.Threads};
+                r.Meter=new Transfer{Threads=SitePacing.Waiting(r.Url,true)?Math.Min(8,scheduler.Threads):scheduler.Threads};
                 r.Set("下载中");
                 RunOne(r,source);
             }
             if(Busy)meter.Start();else {meter.Stop();speeds.Clear();}
             SaveQueue();Update();
-            if(Busy)Tell(pausingAll?"正在暂停全部任务…":$"下载中 {active.Count}    排队中 {pending.Count}    完成 {done}    失败 {failed}");
+            if(waitingForSite)Tell($"站点限流，等待自动恢复    下载中 {active.Count}    排队中 {pending.Count}");
+            else if(Busy)Tell(pausingAll?"正在暂停全部任务…":$"下载中 {active.Count}    排队中 {pending.Count}    完成 {done}    失败 {failed}");
         }
         void PauseOne(Row r) {
             if(pending.Remove(r)){
-                r.Set("已暂停");SaveQueue();Update();Tell($"已暂停排队，另有 {pending.Count} 项排队中");return;
+                r.Set("已暂停");Pump();Tell($"已暂停排队，另有 {pending.Count} 项排队中");return;
             }
             if(active.TryGetValue(r,out var source) && !source.IsCancellationRequested){
                 r.Set("暂停中");source.Cancel();Update();
@@ -940,12 +965,18 @@ namespace Qingzhou {
             foreach(var pair in active.ToArray()){
                 pair.Key.Set("暂停中");pair.Value.Cancel();
             }
+            if(active.Count==0){
+                pausingAll=false;Pump();Tell("已暂停全部任务");
+                if(closing)win.Dispatcher.BeginInvoke(new Action(win.Close));
+                return;
+            }
             SaveQueue();Update();Tell("正在暂停全部任务…");
         }
         async void RunOne(Row r,CancellationTokenSource source) {
             var token=source.Token;
             try {
                 var jobConfig=config.ForJob(r.Data);
+                jobConfig.QuickParse=scheduler.Auto && active.Count==1 && pending.Count==0 && SitePacing.Fast(r.Url);
                 if(r.Data.Folder==null && string.IsNullOrEmpty(r.Data.WorkTag))
                     r.Data.WorkTag="qz-"+Guid.NewGuid().ToString("N").Substring(0,12)+"-";
                 string dest=r.Data.Folder==null?config.Destination(r.Data.AddedDay):Files.Absolute(r.Data.Folder);
@@ -954,7 +985,8 @@ namespace Qingzhou {
                     if(!token.IsCancellationRequested && active.TryGetValue(r,out var current) && current==source){
                         bool renamed=query.Length>0 && !string.IsNullOrWhiteSpace(title) && title!=r.Data.Title;
                         r.Progress(p<=0 && r.Data.LastPercent>0?r.Data.LastPercent:p,info,title);
-                        if(renamed)Update();
+                        if(r.Meter.NetworkDone && pending.Count>0 && !waitingForSite && CanLaunch())Pump();
+                        else if(renamed)Update();
                     }
                 }));
                 var result=await Task.Run(()=>Engine.Run(jobConfig,r.Url,dest,r.Data.WorkTag,token,progress,r.Meter,r.Data.RetryUnverified,

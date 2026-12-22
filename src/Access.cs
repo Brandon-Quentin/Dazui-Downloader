@@ -30,7 +30,7 @@ namespace Qingzhou {
             if(uri.Scheme!="https" || !uri.IsDefaultPort || !string.IsNullOrEmpty(uri.UserInfo) || skipCheck)
                 throw new InvalidDataException("使用 Cookie 需要标准 HTTPS 链接，并且必须开启证书校验。");
         }
-        static string Site(string host) {
+        internal static string Site(string host) {
             host=host.ToLowerInvariant().TrimEnd('.');
             return Sites.FirstOrDefault(s=>host==s || host.EndsWith("."+s,StringComparison.Ordinal));
         }

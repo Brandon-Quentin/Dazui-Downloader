@@ -6,6 +6,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
 
@@ -48,8 +49,72 @@ namespace Qingzhou {
     internal partial class Row {
         BitmapSource cover;
         bool loadingCover,removedFromQueue,checkedCache;
+        // Only explicitly imported rows may fetch a poster. Virtualized cards start
+        // the lookup on first binding, after checking the persistent artwork cache.
+        static readonly SemaphoreSlim lookups=new SemaphoreSlim(2);
+        Config previewRoute;
+        Action previewUpdated;
+        CancellationToken lifetime;
+        CancellationTokenSource lookup;
+        internal void PreparePreview(Config route,CancellationToken token,Action updated){
+            if(removedFromQueue || cover!=null || lookup!=null || !Covers.CanPreview(Url))return;
+            previewRoute=new Config{SystemProxy=route.SystemProxy,UseProxy=route.UseProxy,Proxy=route.Proxy,Safari=route.Safari};
+            previewUpdated=updated;
+            lifetime=token;
+            checkedCache=false;
+        }
+        void StopPreview(){
+            previewRoute=null;
+            lookup?.Cancel();
+        }
+        async void ReadPoster(){
+            var cfg=previewRoute;
+            previewRoute=null;
+            using(var cancel=CancellationTokenSource.CreateLinkedTokenSource(lifetime)){
+                lookup=cancel;
+                var token=cancel.Token;
+                try{
+                    await lookups.WaitAsync(token);
+                    try{
+                        if(SitePacing.Waiting(Url,true))return;
+                        cancel.CancelAfter(16000);
+                        bool Current()=>!token.IsCancellationRequested && !removedFromQueue && State=="待下载";
+                        var title=new Progress<string>(value=>{
+                            if(!Current() || !string.IsNullOrWhiteSpace(Data.Title) || string.IsNullOrWhiteSpace(value))return;
+                            Data.Title=value;
+                            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(Name)));
+                            previewUpdated?.Invoke();
+                        });
+                        string id=Covers.YouTubeId(new Uri(Url));
+                        var page=Task.Run(()=>Covers.PageInfo(cfg,Url,token,title),token);
+                        byte[] bytes=null;
+                        if(id!=null && cover==null){
+                            var art=new Uri("https://i.ytimg.com/vi/"+id+"/maxresdefault.jpg");
+                            bytes=await Task.Run(()=>Covers.FastImage(cfg,Url,art,token),token);
+                            if(Current() && bytes!=null)RequestCover(null,cfg,bytes);
+                        }
+                        var image=await page;
+                        if(!Current() || SitePacing.Waiting(Url,true))return;
+                        if(bytes!=null || cover!=null){
+                            if(string.IsNullOrWhiteSpace(Data.Title))
+                                await Task.Run(()=>Engine.PosterOnly(cfg,Url,token,title,true),token);
+                            return;
+                        }
+                        if(image==null && id!=null)image=new Uri("https://i.ytimg.com/vi/"+id+"/hqdefault.jpg");
+                        bytes=await Task.Run(()=>Covers.FastImage(cfg,Url,image,token),token);
+                        if(!Current() || SitePacing.Waiting(Url,true))return;
+                        if(bytes!=null){RequestCover(null,cfg,bytes);return;}
+                        var result=await Task.Run(()=>Engine.PosterOnly(cfg,Url,token,title),token);
+                        if(Current() && cover==null)RequestCover(result.url,cfg,result.bytes);
+                    }finally{lookups.Release();}
+                }catch(Exception){ /* Preview errors never fail the download. */ }
+                finally{lookup=null;}
+            }
+        }
+
         public void ForgetCover(){
             removedFromQueue=true;
+            StopPreview();
             Covers.Forget(Url);
         }
         public void RestoreCover(){removedFromQueue=false;}
@@ -67,7 +132,7 @@ namespace Qingzhou {
         // WPF asks for this only when a row is realized, including recycled containers.
         public BitmapSource CoverImage {
             get {
-                if(!removedFromQueue && cover==null && ((!checkedCache && State!="待下载") ||
+                if(!removedFromQueue && cover==null && (!checkedCache ||
                     (Done && Data.FileName!=null && attemptedFile!=Data.FileName)))LoadCover();
                 return cover;
             }
@@ -100,6 +165,7 @@ namespace Qingzhou {
             }catch(Exception){ /* A missing preview must never change a job's status. */ }
             finally{loadingCover=false;}
             if(poster!=null || staged!=null || (cover==null && Done && Data.FileName!=null && attemptedFile!=Data.FileName))LoadCover();
+            else if(previewRoute!=null && State=="待下载" && (cover==null || string.IsNullOrWhiteSpace(Data.Title)))ReadPoster();
         }
     }
 
@@ -167,6 +233,144 @@ namespace Qingzhou {
         static readonly string dir=Path.Combine(Files.Data,"封面");
         const int limit=8*1024*1024;
 
+        internal static bool CanPreview(string url){
+            if(!Valid(url,out var uri))return false;
+            string host=uri.IdnHost.ToLowerInvariant();
+            return SiteCookies.Site(host)!=null || host=="youtu.be" || host=="b23.tv";
+        }
+        internal static string YouTubeId(Uri uri){
+            string host=uri.IdnHost.ToLowerInvariant();
+            string path=uri.AbsolutePath;
+            string id=null;
+            if(host=="youtu.be")id=path.Trim('/');
+            else if(host=="youtube.com" || host.EndsWith(".youtube.com",StringComparison.Ordinal)){
+                if(path=="/watch")id=System.Text.RegularExpressions.Regex.Match(uri.Query,@"[?&]v=([^&]+)").Groups[1].Value;
+                else id=System.Text.RegularExpressions.Regex.Match(path,@"^/(?:shorts|live|embed)/([^/]+)/?$").Groups[1].Value;
+            }
+            return id!=null && System.Text.RegularExpressions.Regex.IsMatch(id,@"^[a-zA-Z0-9_-]{11}$")?id:null;
+        }
+        // Only public page headers on known sites, no cookies, no browser session.
+        // Keep page data and signed image URLs out of persistent settings.
+        static readonly Regex metaTags=new Regex(@"<meta\s+[^>]{1,8192}>",RegexOptions.IgnoreCase);
+        static readonly Regex attrs=new Regex(@"(?:^|\s)(property|name|content)\s*=\s*(?:""([^""]*)""|'([^']*)'|([^\s>]+))",RegexOptions.IgnoreCase);
+        internal static (string name,string image) ParseHead(string html){
+            string name=null,image=null;
+            foreach(Match tag in metaTags.Matches(html)){
+                string key=null,value=null;
+                foreach(Match a in attrs.Matches(tag.Value)){
+                    string v=a.Groups[2].Value+a.Groups[3].Value+a.Groups[4].Value;
+                    if(a.Groups[1].Value.Equals("content",StringComparison.OrdinalIgnoreCase))value=WebUtility.HtmlDecode(v).Trim();
+                    else key=v.ToLowerInvariant();
+                }
+                if(string.IsNullOrEmpty(value))continue;
+                if(key=="og:title" || (key=="twitter:title" && name==null))name=value;
+                if(key=="og:image" || (key=="twitter:image" && image==null))image=value;
+                if(name!=null && image!=null)break;
+            }
+            if(name==null && image!=null){
+                var t=Regex.Match(html,@"<title\b[^>]*>([^<]{1,1024})</title>",RegexOptions.IgnoreCase);
+                if(t.Success)name=WebUtility.HtmlDecode(t.Groups[1].Value);
+            }
+            if(name!=null){
+                name=Regex.Replace(name,@"\s+"," ").Trim();
+                name=Regex.Replace(name,@"(?:\s+-\s+(?:YouTube|Pornhub(?:\.com)?)|_哔哩哔哩_bilibili)$","",RegexOptions.IgnoreCase);
+                if(name.Length>500 || name.Length==0)name=null;
+            }
+            return (name,image);
+        }
+        internal static bool TrustedPoster(Uri page,Uri art){
+            if(!Valid(art.AbsoluteUri,out _))return false;
+            string host=art.IdnHost.ToLowerInvariant();
+            if(page.IdnHost==host)return true;
+            foreach(string cdn in new[]{".phncdn.com",".hdslb.com",".bilivideo.com",".ytimg.com",".twimg.com",
+                ".vimeocdn.com",".sinaimg.cn",".dmcdn.net",".cdninstagram.com",".douyinpic.com",".tiktokcdn.com"})
+                if(host.EndsWith(cdn,StringComparison.Ordinal))return true;
+            return false;
+        }
+        internal static Uri PageInfo(Config cfg,string link,CancellationToken token,IProgress<string> title){
+            Uri page=new Uri(link);
+            string youtube=YouTubeId(page);
+            if(youtube!=null)
+                page=new Uri("https://www.youtube.com/oembed?format=json&url="+Uri.EscapeDataString("https://www.youtube.com/watch?v="+youtube));
+            using(var stop=CancellationTokenSource.CreateLinkedTokenSource(token)){
+                stop.CancelAfter(2600);
+                try{
+                    for(int i=0;i<3;i++){
+                        if(!CanPreview(page.AbsoluteUri) || SitePacing.Waiting(page.AbsoluteUri,true))break;
+                        var req=WebRequest.CreateHttp(page);
+                        string proxy=ProxyRoute.Resolve(cfg,page.AbsoluteUri);
+                        req.Proxy=proxy.Length==0?null:new WebProxy(proxy);
+                        req.AllowAutoRedirect=false;
+                        req.UserAgent="Mozilla/5.0";
+                        req.Accept=youtube==null?"text/html":"application/json";
+                        req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
+                        req.Timeout=req.ReadWriteTimeout=2500;
+                        using(stop.Token.Register(req.Abort))
+                        using(var response=(HttpWebResponse)req.GetResponse()){
+                            if((int)response.StatusCode>=300 && (int)response.StatusCode<400 &&
+                               Uri.TryCreate(page,response.Headers["Location"],out var redirected)){
+                                page=redirected;continue;
+                            }
+                            if(response.StatusCode!=HttpStatusCode.OK)break;
+                            if(youtube!=null && response.ContentType.StartsWith("application/json",StringComparison.OrdinalIgnoreCase)){
+                                using(var input=new StreamReader(response.GetResponseStream(),Encoding.UTF8)){
+                                    var buffer=new char[16384];
+                                    int n=input.ReadBlock(buffer,0,buffer.Length);
+                                    var metadata=Files.Json().Deserialize<System.Collections.Generic.Dictionary<string,object>>(new string(buffer,0,n));
+                                    if(metadata!=null && metadata.TryGetValue("title",out var value) && value is string name && name.Length<=500)
+                                        title.Report(name);
+                                }
+                                return null;
+                            }
+                            if(!response.ContentType.StartsWith("text/html",StringComparison.OrdinalIgnoreCase))break;
+                            using(var reader=new StreamReader(response.GetResponseStream(),Encoding.UTF8)){
+                                char[] data=new char[98304];
+                                int length=0;
+                                while(length<data.Length){
+                                    int n=reader.Read(data,length,Math.Min(8192,data.Length-length));
+                                    if(n==0)break;
+                                    length+=n;
+                                    string text=new string(data,0,length);
+                                    int end=text.IndexOf("</head>",StringComparison.OrdinalIgnoreCase);
+                                    if(end<0 && text.IndexOf("og:image",StringComparison.OrdinalIgnoreCase)<0)continue;
+                                    var info=ParseHead(end<0?text:text.Substring(0,end));
+                                    if(info.name!=null && (info.image!=null || end>=0)){
+                                        title.Report(info.name);
+                                        if(!string.IsNullOrWhiteSpace(info.image) && Uri.TryCreate(page,info.image,out var art) && TrustedPoster(page,art))return art;
+                                        return null;
+                                    }
+                                    if(end>=0)break;
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }catch(WebException ex){
+                    using(var reply=ex.Response as HttpWebResponse)
+                        if((int?)reply?.StatusCode==429)SitePacing.Observe(link,"HTTP 429 Retry-After: "+reply.Headers["Retry-After"]);
+                }catch(IOException){}catch(ArgumentException){}catch(InvalidOperationException){}
+            }
+            return null;
+        }
+        internal static byte[] FastImage(Config cfg,string link,Uri art,CancellationToken token){
+            if(art==null || SitePacing.Waiting(link,true))return null;
+            try{
+                var bytes=Fetch(art,cfg,Engine.IsPornHub(link),token);
+                if(bytes!=null && bytes.Length>128){
+                    if(bytes[0]==0xff){
+                        using(var stream=new MemoryStream(bytes)){
+                            var frame=BitmapFrame.Create(stream,BitmapCreateOptions.IgnoreColorProfile,BitmapCacheOption.None);
+                            if(frame.PixelWidth<240)return null;
+                        }
+                    }
+                    return bytes;
+                }
+            }catch(WebException e){
+                using(var reply=e.Response as HttpWebResponse)
+                    if((int?)reply?.StatusCode==429)SitePacing.Observe(link,"HTTP 429 Retry-After: "+reply.Headers["Retry-After"]);
+            }catch(Exception){token.ThrowIfCancellationRequested();}
+            return null;
+        }
         internal static bool Valid(string url,out Uri uri){
             return Uri.TryCreate(url,UriKind.Absolute,out uri) && uri.Scheme=="https" &&
                 uri.HostNameType==UriHostNameType.Dns && uri.IsDefaultPort && uri.UserInfo.Length==0 &&
@@ -206,6 +410,19 @@ namespace Qingzhou {
                 }
             }catch(IOException){}catch(UnauthorizedAccessException){}
             return null;
+        }
+        internal static bool StageRecent(string link,string temp){
+            try{
+                var file=new FileInfo(Cache(link,".site"));
+                if(!file.Exists || file.Length>limit || file.LastWriteTimeUtc<DateTime.UtcNow.AddMinutes(-30))return false;
+                var data=File.ReadAllBytes(file.FullName);
+                using(var input=new MemoryStream(data)){
+                    var frame=BitmapFrame.Create(input,BitmapCreateOptions.IgnoreColorProfile,BitmapCacheOption.None);
+                    if(Math.Max(frame.PixelWidth,frame.PixelHeight)<720)return false;
+                }
+                File.WriteAllBytes(Path.Combine(temp,"cover.jpg"),data);
+                return true;
+            }catch(Exception){return false;}
         }
         internal static BitmapImage Preview(string link){
             return Cached(Cache(link,".site"),0) ?? Cached(Cache(link,".frame"),0) ?? Cached(Cache(link),0);
@@ -273,7 +490,7 @@ namespace Qingzhou {
         }
 
         // Do not pass browser cookies, signed URLs or credentials to the decoder or the queue.
-        static byte[] Fetch(Uri uri,Config config,bool ph){
+        static byte[] Fetch(Uri uri,Config config,bool ph,CancellationToken token=default(CancellationToken)){
             if(ph && !uri.IdnHost.EndsWith(".phncdn.com",StringComparison.OrdinalIgnoreCase))return null;
             var req=WebRequest.CreateHttp(uri);
             string proxy=ProxyRoute.Resolve(config,uri.AbsoluteUri);
@@ -287,6 +504,7 @@ namespace Qingzhou {
                 req.Accept="image/jpeg,image/webp,image/png,image/avif;q=0.8";
             }
             using(var timeout=new CancellationTokenSource(10000))
+            using(token.Register(req.Abort))
             using(timeout.Token.Register(req.Abort))
             using(var reply=(HttpWebResponse)req.GetResponse()){
                 if(reply.StatusCode!=HttpStatusCode.OK || reply.ContentLength>limit ||

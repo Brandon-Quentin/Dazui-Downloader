@@ -599,6 +599,7 @@ namespace Qingzhou {
         static readonly System.Threading.SemaphoreSlim slots=new System.Threading.SemaphoreSlim(2);
         int version;
         public Artwork(){
+            DataContextChanged+=(o,e)=>{InvalidateVisual();};
             Loaded+=(o,e)=>Display();
             Unloaded+=(o,e)=>{version++;Background=null;};
         }
@@ -606,18 +607,52 @@ namespace Qingzhou {
             return new ImageBrush(image){Stretch=Stretch.UniformToFill,
                 AlignmentY=image.Width>image.Height ? AlignmentY.Top : AlignmentY.Center};
         }
+        // Draw the source identity immediately, including the frame captured by LinkArrival.
+        static readonly Brush tint=Motion.Paint("#1EC8F379"),edge=Motion.Paint("#26FFFFFF");
+        protected override void OnRender(DrawingContext dc){
+            if((Background==null || Background.Opacity<1) && DataContext is Row row &&
+                ActualWidth>24 && ActualHeight>24 && Uri.TryCreate(row.Url,UriKind.Absolute,out var site)){
+                bool hero=Name=="HeroPoster";
+                string host=site.IdnHost;
+                if(host.StartsWith("www."))host=host.Substring(4);
+                double w=ActualWidth,h=ActualHeight,x=w*(hero?.73:.5),y=h*(hero?.46:.49);
+                double r=Math.Min(w*.33,h*.55);
+                var bounds=new Rect(RenderSize);
+                var clip=new RectangleGeometry(bounds,CornerRadius.TopLeft,CornerRadius.TopLeft);
+                dc.PushClip(clip);
+                dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(28,31,36),Color.FromRgb(47,55,58),-26),null,bounds);
+                var line=new Pen(edge,1);
+                for(int i=0;i<4;i++){
+                    double radius=r*(1.12+i*.16);
+                    dc.DrawEllipse(i==0?tint:null,line,new Point(x+r*.83,y-r*.35),radius,radius);
+                }
+                var name=SurfaceMotion.Text(this,host,hero?24:15,Brushes.White,w*(hero?.44:.72),true);
+                dc.PushTransform(new TranslateTransform(x-11,y-22));
+                dc.DrawGeometry(null,Motion.Line(Brushes.White,1.8),CardStrip.LinkMark);
+                dc.Pop();
+                dc.DrawText(name,new Point(x-name.Width*.5,y+9));
+                dc.Pop();
+            }
+            base.OnRender(dc);
+        }
+        void Reveal(ImageSource source){
+            var brush=BrushFor(source);
+            if(Motion.Enabled && Background==null)
+                brush.BeginAnimation(Brush.OpacityProperty,Motion.Tween(0,1,210));
+            Background=brush;
+        }
         async void Display(){
             int id=++version;
             Background=null;
             if(!IsLoaded || Source==null || !(DataContext is Row row))return;
-            Background=BrushFor(Source);
-            if(Source.Width>=900)return;
+            var source=Source;
+            if(source.Width>=900){Reveal(source);return;}
             await slots.WaitAsync();
             try{
                 if(id!=version)return;
                 var image=await System.Threading.Tasks.Task.Run(()=>Covers.Preview(row.Url));
-                if(id==version && row==DataContext && image!=null && image.PixelWidth>Source.Width)
-                    Background=BrushFor(image);
+                if(id==version && row==DataContext)
+                    Reveal(image!=null && image.PixelWidth>source.Width ? image : source);
             }finally{slots.Release();}
         }
     }
