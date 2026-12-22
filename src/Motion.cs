@@ -345,19 +345,20 @@ namespace Qingzhou {
     // leaving the button. Deform the card's pixels together with its outline.
     sealed class LinkArrival : Grid {
         const int Bands=64;
-        const double DurationMs=710;
+        const double DurationMs=640;
         static readonly DependencyProperty PhaseProperty=DependencyProperty.Register("Phase",typeof(double),typeof(LinkArrival),
             new PropertyMetadata(0d,(d,e)=>((LinkArrival)d).Bend((double)e.NewValue)));
         readonly MeshGeometry3D sheet=new MeshGeometry3D();
         readonly Rect from,to;
-        readonly bool horizontal,reverse;
+        readonly bool horizontal,reverse,card;
         readonly FrameworkElement target;
         readonly Grid root;
+        double step;
         readonly List<FrameworkElement> shifted=new List<FrameworkElement>();
 
         public event Action Finished;
         public LinkArrival(Grid root,Rect from,FrameworkElement target,bool card) {
-            this.root=root;this.from=from;this.target=target;
+            this.card=card;this.root=root;this.from=from;this.target=target;
             IsHitTestVisible=false;
             var origin=target.TranslatePoint(new Point(),root);
             var crop=card ? new Rect(8,3,target.ActualWidth-16,target.ActualHeight-67)
@@ -367,7 +368,7 @@ namespace Qingzhou {
             horizontal=!card && Math.Abs(delta.X)>Math.Abs(delta.Y)*1.6;
             reverse=horizontal?delta.X<0:delta.Y<0;
             for(int i=0;i<=Bands;i++){
-                double u=(double)i/Bands;
+                double u=Band(i);
                 sheet.TextureCoordinates.Add(horizontal?new Point(u,0):new Point(0,u));
                 sheet.TextureCoordinates.Add(horizontal?new Point(u,1):new Point(1,u));
                 if(i==0)continue;
@@ -401,17 +402,26 @@ namespace Qingzhou {
 
         // Capture just the artwork before hiding the real item. A single frozen
         // texture avoids laying out text or reading the visual tree every frame.
-        static Brush Snapshot(FrameworkElement item,Rect crop){
+        Brush Snapshot(FrameworkElement item,Rect crop){
             var face=new DrawingVisual();
             var bounds=new Rect(crop.Size);
             using(var dc=face.RenderOpen()){
                 dc.PushClip(new RectangleGeometry(bounds,13,13));
+                var edge=horizontal?new Point(reverse?1:0,.5):new Point(.5,reverse?1:0);
+                var inner=edge+new Vector(.5-edge.X,.5-edge.Y)*(card ? .58 : .105);
+                var dissolve=new LinearGradientBrush(Colors.Transparent,Colors.Black,edge,inner);
+                dc.PushOpacityMask(dissolve);
                 dc.DrawRectangle(Motion.Paint("#212327"),null,bounds);
-                dc.PushOpacity(.64);
                 dc.DrawRectangle(new VisualBrush(item){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=crop},null,bounds);
+                // Keep the status badge off the folding edge until the card lands.
+                if(card)dc.DrawRectangle(Motion.Paint("#212327"),null,new Rect(0,0,bounds.Width,bounds.Height*.335));
+                var light=new LinearGradientBrush{StartPoint=edge,EndPoint=new Point(1-edge.X,1-edge.Y)};
+                light.GradientStops.Add(new GradientStop(Color.FromArgb(246,213,255,143),0));
+                light.GradientStops.Add(new GradientStop(Color.FromArgb(120,169,203,165),card ? .095 : .034));
+                light.GradientStops.Add(new GradientStop(Color.FromArgb(0,154,176,184),card ? .365 : .12));
+                dc.DrawRectangle(light,null,bounds);
+                dc.DrawRoundedRectangle(null,Motion.Line(Motion.Paint("#639DA594"),2),bounds,13,13);
                 dc.Pop();
-                dc.DrawRectangle(new LinearGradientBrush(Color.FromArgb(214,198,246,115),Color.FromArgb(7,127,168,71),78),null,bounds);
-                dc.DrawRoundedRectangle(null,Motion.Line(Motion.Paint("#D0F893"),2.5),bounds,13,13);
                 dc.Pop();
             }
             double scale=Math.Min(2,VisualTreeHelper.GetDpi(item).DpiScaleX*1.5);
@@ -424,19 +434,27 @@ namespace Qingzhou {
         }
 
         static double Mix(double a,double b,double f)=>a+(b-a)*f;
+        // Concentrate vertices in the flexible rim. The controls farther
+        // inside the card keep their proportions even at maximum extension.
+        double Band(int i){
+            double u=(double)i/Bands;
+            return reverse?1-(1-u)*(1-u):u*u;
+        }
         void Bend(double t){
             if(Parent==null)return;
+            double front=Motion.Ease(t/.76);
+            double tail=Motion.Ease((t-.187)/.69);
             var points=new Point3DCollection(2*(Bands+1));
             for(int i=0;i<=Bands;i++){
-                double u=(double)i/Bands, lead=reverse?1-u:u;
-                double delay=Motion.Ease(Motion.Ease(lead));
-                double s=Motion.Ease((t-.35*(1-delay))/.57);
-                // Pinch at the button, follow an S curve and unfurl at the slot.
-                double arc=Motion.Ease(s);
-                double flare=Motion.Ease((s-.09)/.91);
+                double u=Band(i), lead=reverse?1-u:u;
+                double flex=1-Motion.Ease(lead/(card ? .34 : .067));
+                double s=Mix(front,tail,flex);
+                double arc=Mix(Motion.Ease(front),Motion.Ease(tail),Motion.Ease(flex));
+                arc+=.34*arc*(1-arc);
+                double flare=s*(1.12-.12*s);
                 double cx=Mix(from.X+from.Width/2,to.X+to.Width/2,arc);
                 double cy=Mix(from.Y+from.Height/2,to.Y+to.Height/2,arc);
-                double pinch=1-.42*Motion.Ease(s/.23);
+                double pinch=1-.42*flex*Motion.Ease(t/.18);
                 if(horizontal){
                     double x=Mix(from.X+from.Width*u,to.X+to.Width*u,s);
                     double h=Mix(from.Height*pinch,to.Height,flare)/2;
@@ -445,25 +463,29 @@ namespace Qingzhou {
                 }else{
                     double y=Mix(from.Y+from.Height*u,to.Y+to.Height*u,s);
                     double w=Mix(from.Width*pinch,to.Width,flare)/2;
+                    double curl=flex*Motion.Ease(t/.2)*(1-Motion.Ease((t-.57)/.27));
+                    cx+=w*.32*curl;
+                    w*=1-.34*curl;
                     points.Add(new Point3D(cx-w,-y,0));
                     points.Add(new Point3D(cx+w,-y,0));
                 }
             }
             sheet.Positions=points;
-            target.Opacity=Motion.Ease((t-.84)/.10);
-            Opacity=Motion.Ease(t/.12)*(1-Motion.Ease((t-.87)/.13));
+            // Drive the row and the incoming card from one clock, even on
+            // machines that skip a frame during the first layout.
+            double space=Motion.Ease((t-.16)/.465);
+            foreach(var slot in shifted)
+                if(slot.RenderTransform is TranslateTransform offset)offset.X=-step*(1-space);
+            target.Opacity=Motion.Ease((t-.76)/.155);
+            Opacity=Motion.Ease(t/.135)*(1-Motion.Ease((t-.795)/.175));
         }
         public void MakeRoom(CardStrip deck) {
+            step=deck.Step;
             for(int i=1;i<deck.Items.Count && i*deck.Step<deck.ActualWidth+deck.Step;i++){
                 var slot=deck.ItemContainerGenerator.ContainerFromIndex(i) as ListBoxItem;
                 if(slot==null)continue;
-                var shift=new TranslateTransform();
-                slot.RenderTransform=shift;
+                slot.RenderTransform=new TranslateTransform(-step,0);
                 shifted.Add(slot);
-                var slide=new DoubleAnimation(-deck.Step,0,TimeSpan.FromMilliseconds(380)){
-                    EasingFunction=new CubicEase{EasingMode=EasingMode.EaseInOut},FillBehavior=FillBehavior.Stop
-                };
-                shift.BeginAnimation(TranslateTransform.XProperty,slide);
             }
         }
         void Recycled(object sender,DependencyPropertyChangedEventArgs e)=>Stop();
