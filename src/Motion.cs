@@ -265,97 +265,6 @@ namespace Qingzhou {
         }
     }
 
-    // A finite set of cubic contours is cached at layout time. Only the light
-    // travelling along the contours moves, independent of queue length.
-    public sealed class Slipstream : FrameworkElement {
-        public static readonly DependencyProperty PhaseProperty=DependencyProperty.Register("Phase",typeof(double),typeof(Slipstream),
-            new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
-        public double Phase {get=>(double)GetValue(PhaseProperty);set=>SetValue(PhaseProperty,value);}
-        public static readonly DependencyProperty LiveProperty=DependencyProperty.Register("Live",typeof(bool),typeof(Slipstream),
-            new PropertyMetadata(false,(o,e)=>((Slipstream)o).Run()));
-        public bool Live {get=>(bool)GetValue(LiveProperty);set=>SetValue(LiveProperty,value);}
-        readonly DrawingGroup landscape=new DrawingGroup();
-        readonly Point[][] lights=new Point[6][];
-        static readonly Brush lime=Motion.Paint("#DBFF96"),mist=Motion.Paint("#B1FFE0");
-        static LinearGradientBrush Gradient(string[] colors,double[] stops){
-            var g=new LinearGradientBrush{StartPoint=new Point(0,.5),EndPoint=new Point(1,.5)};
-            for(int n=0;n<colors.Length;n++)g.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(colors[n]),stops[n]));
-            g.Freeze();return g;
-        }
-        public Slipstream(){
-            IsHitTestVisible=false;
-            var sun=Gradient(new[]{"#00106340","#3779CF92","#F0CCFF70","#CF93F593","#080D886B","#000D886B"},new[]{0d,.22,.47,.59,.83,1});
-            var water=Gradient(new[]{"#00004E4B","#428FD7CB","#B537B597","#409ED6A7","#0010362C"},new[]{0d,.31,.44,.67,1});
-            using(var dc=landscape.Open()){
-                for(int i=0;i<36;i++){
-                    double r=i/35d;
-                    var f=new PathFigure{StartPoint=new Point(-50,176+37*r),IsFilled=false};
-                    f.Segments.Add(new BezierSegment(new Point(209,75-95*r),new Point(280,225-67*r),new Point(456,83+36*r),true));
-                    f.Segments.Add(new BezierSegment(new Point(619,-48+131*r),new Point(647,-51-204*r),new Point(1020,34+126*r),true));
-                    var path=new PathGeometry(new[]{f});path.Freeze();
-                    if(i%6==3){
-                        var line=lights[i/6]=new Point[401];
-                        for(int k=0;k<line.Length;k++)path.GetPointAtFractionLength(k/400d,out line[k],out _);
-                    }
-                    bool main=i==5 || i==6 || i==24 || i==27;
-                    if(main){
-                        dc.PushOpacity(.07);dc.DrawGeometry(null,Motion.Line(sun,10),path);dc.Pop();
-                    }
-                    dc.PushOpacity(main ? .98 : .22+.34*Math.Pow(Math.Cos(.34*i),2));
-                    dc.DrawGeometry(null,Motion.Line(i<16?sun:water,main?1.9:.86),path);
-                    dc.Pop();
-                }
-            }
-            landscape.Freeze();
-            IsVisibleChanged+=(s,e)=>Run();
-            Unloaded+=(s,e)=>BeginAnimation(PhaseProperty,null);
-        }
-        public void Run(){
-            double p=Phase;Phase=p;
-            var stretch=RenderTransform as ScaleTransform;
-            if(stretch==null || stretch.IsFrozen){
-                RenderTransformOrigin=new Point(.46,.43);
-                RenderTransform=stretch=new ScaleTransform(1,1);
-            }
-            if(!Motion.Enabled || !IsVisible || !IsLoaded || Window.GetWindow(this)?.WindowState==WindowState.Minimized){
-                BeginAnimation(PhaseProperty,null);
-                stretch.BeginAnimation(ScaleTransform.ScaleYProperty,null);
-                return;
-            }
-            var pulse=new DoubleAnimation(.94,1.10,TimeSpan.FromSeconds(Live?2.6:5.5)){
-                AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever,EasingFunction=new SineEase{EasingMode=EasingMode.EaseInOut}};
-            Timeline.SetDesiredFrameRate(pulse,Live?30:20);
-            stretch.BeginAnimation(ScaleTransform.ScaleYProperty,pulse);
-            var a=new DoubleAnimation(p,p+1,TimeSpan.FromSeconds(Live?3.7:11)){RepeatBehavior=RepeatBehavior.Forever};
-            Timeline.SetDesiredFrameRate(a,Live?30:20);
-            BeginAnimation(PhaseProperty,a);
-        }
-        protected override void OnRender(DrawingContext c){
-            if(ActualWidth<1||ActualHeight<1)return;
-            c.PushTransform(new ScaleTransform(ActualWidth/1000,ActualHeight/210));
-            c.DrawDrawing(landscape);
-            for(int j=0;j<6;j++){
-                var lane=lights[j];double t=(Phase+j*.176)%1;
-                Point At(double fraction) {
-                    double idx=Math.Max(0,fraction)*400;
-                    int k=(int)idx;
-                    return lane[k]+(lane[Math.Min(k+1,400)]-lane[k])*(idx-k);
-                }
-                c.PushOpacity(Motion.Clamp(Math.Min(t,1-t)*4)*(Live?1:.7));
-                for(int n=0;n<8;n++){
-                    double a=Math.Max(0,t-.006*n);
-                    var point=At(a);var last=At(a-.006);
-                    c.PushOpacity(1-n*.12);
-                    c.DrawLine(j<3?Glow:Soft,last,point);
-                    c.Pop();
-                }
-                c.Pop();
-            }
-            c.Pop();
-        }
-        static readonly Pen Glow=Motion.Line(lime,1.65),Soft=Motion.Line(mist,1.3);
-    }
-
     // V800 side elevation in a 300 x 102 space, facing the direction of travel.
     // The body and the two identical wheel faces are shared by all visible rows.
     internal static class V800 {
@@ -457,21 +366,12 @@ namespace Qingzhou {
         }
         static readonly Brush rest=Motion.Paint("#DDE5E0");
         protected override void OnRender(DrawingContext c){
-            double w=ActualWidth,h=Math.Min(5,ActualHeight);if(h<1 || w<5)return;
+            double w=ActualWidth,h=Math.Min(3,ActualHeight);if(h<1 || w<5)return;
             bool showCar=w>=62 && (State=="下载中" || State=="已暂停" || State=="暂停中");
             double y=showCar?ActualHeight-h:(ActualHeight-h)/2;
             double progress=Motion.Clamp(Position);
-            int count=Math.Max(1,(int)(w/6));
-            double step=(w-3)/count,width=step-1.45;
-            c.PushTransform(new TranslateTransform(0,y));
-            c.PushTransform(new SkewTransform(-19,0,0,h));
-            for(int i=0;i<count;i++){
-                var b=new Rect(i*step,0,width,h);
-                double p=progress*count-i;
-                c.DrawRoundedRectangle(p>=1?Ink:rest,null,b,.85,.85);
-                if(p>0 && p<1)c.DrawRectangle(Ink,null,new Rect(b.X,0,p*width,h));
-            }
-            c.Pop();c.Pop();
+            c.DrawRoundedRectangle(rest,null,new Rect(0,y,w,h),h/2,h/2);
+            if(progress>0)c.DrawRoundedRectangle(Ink,null,new Rect(0,y,w*progress,h),h/2,h/2);
             if(showCar){
                 double size=Math.Min(Math.Min(60,w*.52),(y-.5)*300/102);
                 if(size>0)V800.Draw(c,(w-size)*progress,y,size,State!="下载中");
@@ -490,10 +390,10 @@ namespace Qingzhou {
             var button=tabs[tab];
             if(button.ActualWidth<=0 || dock.ActualWidth<=0)return;
             var mark=Get<Border>("ActiveMark");
-            double to=button.TranslatePoint(new Point(),dock).X+1;
+            double to=button.TranslatePoint(new Point(),dock).X+(button.ActualWidth-32)/2;
             var slide=(TranslateTransform)mark.RenderTransform;
             double from=slide.X;
-            mark.Width=Math.Max(1,button.ActualWidth-2);
+            mark.Width=32;
             slide.X=to;
             slide.BeginAnimation(TranslateTransform.XProperty,animate && Motion.Enabled ? Motion.Tween(from,to,260):null);
         }
@@ -517,11 +417,9 @@ namespace Qingzhou {
             panel.SizeChanged+=(o,e)=>MarkTab(false);
             win.Loaded+=(o,e)=>{
                 MarkTab(false);
-                Get<Slipstream>("Flow").Run();
                 Motion.Arrive(Get<Grid>("Workbench"),16,350);
                 Motion.Arrive(Get<Border>("EntryCard"),8,410);
             };
-            win.StateChanged+=(o,e)=>Get<Slipstream>("Flow").Run();
             foreach(string key in new[]{"Overlay","BulkTools","NormalTools","NewVersion","Empty","VideoOptions","FilesOptions","SoundOptions","LocationPanel","ConnectionPanel","ProxyTutorial"}){
                 var target=Get<FrameworkElement>(key);
                 target.IsVisibleChanged+=(o,e)=>{

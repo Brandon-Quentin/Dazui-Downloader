@@ -177,8 +177,10 @@ namespace Qingzhou {
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 win=LoadInterface(stream);
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png"))
-                Get<Image>("Brand").Source=System.Windows.Media.Imaging.BitmapFrame.Create(stream,
-                    System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                Get<Image>("Brand").Source=new System.Windows.Media.Imaging.FormatConvertedBitmap(
+                    System.Windows.Media.Imaging.BitmapFrame.Create(stream,
+                        System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad),
+                    PixelFormats.Gray8,null,0);
             win.Loaded+=async(s,e)=>{
                 try{
                     foreach(var r in legacyFiles){
@@ -384,21 +386,20 @@ namespace Qingzhou {
             Btn("Updates").ToolTip="当前版本 v"+Release.Version+"，检查更新或前往 GitHub";
             Get<Grid>("Root").SizeChanged+=(s,e)=>{
                 bool narrow=e.NewSize.Width<1060,shortWindow=e.NewSize.Height<726;
-                Get<Grid>("Root").Tag=shortWindow?"Short":"Regular";
-                Get<Border>("SearchPanel").Width=Math.Min(232,Math.Max(136,e.NewSize.Width-780));
+                win.Tag=shortWindow?"Short":"Regular";
+                Get<Border>("SearchPanel").Width=Math.Min(210,Math.Max(126,e.NewSize.Width-890));
                 Show("SearchKey",!narrow && string.IsNullOrEmpty(Box("Search").Text));
-                ((RowDefinition)win.FindName("MastHeight")).Height=new GridLength(shortWindow?177:210);
-                var side=narrow?18:33;
-                Get<Grid>("Cockpit").Margin=new Thickness(0,0,side,22);
-                Get<DockPanel>("InputRow").Margin=new Thickness(side,0,0,19);
-                Get<Grid>("Workspace").Margin=new Thickness(narrow?15:26,0,narrow?15:26,0);
-                Get<UniformGrid>("TabStrip").Width=Math.Min(684,Math.Max(520,e.NewSize.Width-466));
-                Get<Viewbox>("EmptyArt").Height=shortWindow?75:112;
-                Get<Grid>("Graph").Width=narrow?103:150;
-                Get<Grid>("Graph").Height=shortWindow?32:42;
-                Label("TotalRate").FontSize=shortWindow?22:28;
-                Get<Border>("HomeProxy").Width=narrow?273:298;
+                ((RowDefinition)win.FindName("MastHeight")).Height=new GridLength(shortWindow?98:124);
+                var side=narrow?23:40;
+                Get<Grid>("Cockpit").Margin=new Thickness(side,shortWindow?15:24,side,0);
+                Get<Grid>("Workspace").Margin=new Thickness(side,0,side,0);
+                Get<Viewbox>("EmptyArt").Height=shortWindow?68:94;
+                Get<Grid>("Graph").Width=narrow?161:205;
+                Get<Grid>("Graph").Height=narrow?42:53;
                 Btn("Import").Content=narrow?"TXT":"导入 TXT";
+                Btn("Start").Content=narrow?null:"全部开始";
+                Btn("PauseAll").Content=narrow?null:"全部暂停";
+                Btn("Retry").Content=e.NewSize.Width<1150?null:"重试失败";
             };
             List.SizeChanged+=(s,e)=>List.Tag=e.NewSize.Width<780?"Compact":"Wide";
             var search=Box("Search");
@@ -488,7 +489,6 @@ namespace Qingzhou {
         }
         void UpdateSpeed() {
             double rate=active.Keys.Sum(r=>r.BytesPerSecond);
-            Get<Slipstream>("Flow").Live=Busy;
             Label("TotalRate").Text=Transfer.Format(rate);
             Label("Mode").Text=config.Turbo?$"{(scheduler.Auto?"自适应":"固定")}  {scheduler.Slots}任务 × {scheduler.Threads}分片":"标准模式";
             if(!Busy && speeds.Count==0)Plot(0);
@@ -514,6 +514,9 @@ namespace Qingzhou {
             Show("EmptyActions",tab==0 && query.Length==0 && n[tab]==0);
             Show("ColumnsHeader",n[tab]!=0);
             UpdateSpeed();
+            Show("Start",tab!=3);
+            Show("PauseAll",tab!=3);
+            Show("Retry",tab!=3 && n[4]>0);
             Show("Clear",tab==3);
             Show("RefreshPosters",tab==3 && rows.Any(SupportsPoster));
             Btn("Clear").IsEnabled=rows.Any(r=>r.Done);
